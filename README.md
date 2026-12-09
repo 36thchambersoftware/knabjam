@@ -1,0 +1,80 @@
+# Knabjam
+
+Knabjam is a mobile-first collectible art card platform. Phase 0 establishes the monorepo, local Supabase/Postgres workflow, authentication foundations, public API conventions, and accessible design system.
+
+## Requirements
+
+- Node.js 22.14 or newer
+- pnpm 12.26.0
+- Docker-compatible runtime for local Supabase
+
+Install pnpm with `npm install --global pnpm@12.26.0` on Ubuntu Server or macOS. Install Docker Engine on Ubuntu Server or Docker Desktop/another Docker-compatible runtime on macOS.
+
+## Local setup
+
+1. Install dependencies with `pnpm install`.
+2. Copy `.env.example` to `apps/web/.env.local`, then open it with `vim apps/web/.env.local`. Set `BETTER_AUTH_SECRET` to the output of `openssl rand -base64 32`, plus provider credentials for the integrations you use. Never commit `.env.local`.
+3. Start the local database with `pnpm supabase start`.
+4. Apply pending migrations without deleting local data with `pnpm supabase migration up`.
+5. Start the web app with `pnpm dev`.
+
+The local Supabase services expose Studio and Mailpit; use the CLI output for their URLs. Better Auth is the application's identity provider; Supabase Auth is not used by the web app. Auth emails are sent by Resend, not Mailpit. Restart the web app after changing environment values.
+
+## Required provider setup
+
+- **Supabase:** local setup works without an account; create a hosted project for previews and use its transaction-pooler `DATABASE_URL`.
+- **Resend:** create an account, verify a sender domain for real email, and set `RESEND_API_KEY` and `EMAIL_FROM`.
+- **Twilio:** create an account and Verify service, then set `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, and `TWILIO_VERIFY_SERVICE_SID`.
+- **Upstash:** create a Redis database and set `UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN`.
+- **QStash:** copy the current and next signing keys into `QSTASH_CURRENT_SIGNING_KEY` and `QSTASH_NEXT_SIGNING_KEY`. Set `QSTASH_OUTBOX_URL` to the exact public HTTPS URL ending in `/api/internal/outbox`. `QSTASH_TOKEN` is needed for API-managed schedules, not for verifying deliveries.
+- **Vercel:** connect the GitHub repository to a Pro team/project and add the environment values in project settings to enable previews.
+
+Never put provider credentials in GitHub workflow files. Add them only in local ignored env files or provider secret stores.
+For preview auth, enable Vercel system environment variables so Better Auth can use the deployment-specific `VERCEL_URL`; set `APP_URL` to the production origin for production.
+
+After deploying a stable, reachable preview URL, create a QStash schedule that sends a POST to `QSTASH_OUTBOX_URL`; for example, `*/2 * * * *` runs every two minutes. Configure a separate database, signing keys, and schedule per environment. Protecting the preview with Vercel deployment authentication may prevent QStash from reaching it; configure an appropriate secure bypass before testing.
+
+The worker verifies QStash's signature and destination URL. Its handlers must perform database-only effects using the supplied transaction; unknown event types remain pending and cause a 503. No domain handlers are registered yet. Retries and schedules count toward QStash usage; two-minute scheduling alone uses approximately 720 messages per day.
+
+### Realtime signing
+
+The authenticated `GET /api/v1/realtime/token` endpoint returns a non-cacheable
+JWT whose UUID subject is stable and separate from the Better Auth user ID.
+Tokens expire after at most five minutes or when the session was due to expire,
+whichever comes first. Signing out does not immediately revoke an already issued
+token.
+
+Realtime is not enabled or verified yet. Before using it, follow
+[Supabase's signing key instructions](https://supabase.com/docs/guides/auth/signing-keys#how-to-create-mint-jwts-if-access-to-the-private-key-or-shared-secret-is-not-possible)
+to generate and import a separate ES256 signing key for each environment. Set
+`SUPABASE_REALTIME_SIGNING_JWK` to the complete private JWK as a single-line
+server-only environment secret, with its `kid` matching the imported key. This
+is a **server signing key**, never a user's wallet key or seed phrase. Do not
+commit, share, or put it in a public environment variable. Plan key rotation
+and revocation before use.
+
+These tokens assume the Postgres `authenticated` role and can reach other
+Supabase APIs, not just Realtime. Verify grants and deny-by-default RLS on all
+exposed schemas. Disable public Realtime access, implement and test private
+channel policies, and verify allowed and denied access on the deployed project
+before enabling any Realtime feature.
+
+## Checks
+
+Run `pnpm lint`, `pnpm typecheck`, `pnpm test`, and `pnpm build`.
+
+The Postgres integration tests use a separate local database and never reset your application database:
+
+```sh
+docker exec supabase_db_knabjam createdb -U postgres knabjam_phase0_test
+DATABASE_URL=postgresql://postgres:postgres@127.0.0.1:54322/knabjam_phase0_test pnpm db:migrate
+KNABJAM_TEST_DATABASE_URL=postgresql://postgres:postgres@127.0.0.1:54322/knabjam_phase0_test pnpm --filter @knabjam/db test
+```
+
+Create the test database only once. Without `KNABJAM_TEST_DATABASE_URL`, the integration tests are skipped; CI runs them against an isolated Postgres service.
+
+## Deployment
+
+Import the GitHub repository into a Vercel team with Pro enabled, set the environment variables from `.env.example`, and connect a hosted Supabase project. Vercel automatically creates preview deployments for pull requests. Live payments and mainnet remain disabled.
+
+See `docs/SPEC.md` for product constraints and `docs/STATUS.md` for phase completion and external setup.

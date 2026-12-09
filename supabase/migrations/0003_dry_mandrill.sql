@@ -1,0 +1,2 @@
+ALTER TABLE "user" ADD COLUMN "realtime_subject" uuid DEFAULT gen_random_uuid() NOT NULL;--> statement-breakpoint
+CREATE UNIQUE INDEX "user_realtime_subject_unique" ON "user" USING btree ("realtime_subject");

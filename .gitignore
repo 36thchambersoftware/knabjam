@@ -5,3 +5,12 @@ config.yaml
 *.code-workspace
 knabjam/knabjam
 .DS_Store
+.env
+.env.*
+!.env.example
+node_modules/
+.next/
+.turbo/
+coverage/
+dist/
+supabase/.temp/
