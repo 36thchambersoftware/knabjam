@@ -23,14 +23,14 @@ The local Supabase services expose Studio and Mailpit; use the CLI output for th
 ## Required provider setup
 
 - **Supabase:** local setup works without an account; create a hosted project for previews and use its transaction-pooler `DATABASE_URL`.
-- **Resend:** create an account, verify a sender domain for real email, and set `RESEND_API_KEY` and `EMAIL_FROM`.
+- **Resend:** create an account, verify a sender domain for real email, and set `RESEND_API_KEY` and `EMAIL_FROM`. The `onboarding@resend.dev` test sender can only deliver to the Resend account owner's address.
 - **Twilio:** create an account and Verify service, then set `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, and `TWILIO_VERIFY_SERVICE_SID`.
 - **Upstash:** create a Redis database and set `UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN`.
 - **QStash:** copy the current and next signing keys into `QSTASH_CURRENT_SIGNING_KEY` and `QSTASH_NEXT_SIGNING_KEY`. Set `QSTASH_OUTBOX_URL` to the exact public HTTPS URL ending in `/api/internal/outbox`. `QSTASH_TOKEN` is needed for API-managed schedules, not for verifying deliveries.
 - **Vercel:** connect the GitHub repository to a Pro team/project and add the environment values in project settings to enable previews.
 
 Never put provider credentials in GitHub workflow files. Add them only in local ignored env files or provider secret stores.
-For preview auth, enable Vercel system environment variables so Better Auth can use the deployment-specific `VERCEL_URL`; set `APP_URL` to the production origin for production.
+For preview auth, enable Vercel system environment variables so Better Auth can use the deployment-specific `VERCEL_URL`; set `APP_URL` to the exact production origin for production. An incorrect origin causes sign-in requests to fail with `INVALID_ORIGIN`. Environment-variable changes require a redeploy.
 
 After deploying a stable, reachable preview URL, create a QStash schedule that sends a POST to `QSTASH_OUTBOX_URL`; for example, `*/2 * * * *` runs every two minutes. Configure a separate database, signing keys, and schedule per environment. Protecting the preview with Vercel deployment authentication may prevent QStash from reaching it; configure an appropriate secure bypass before testing.
 
@@ -75,6 +75,20 @@ Create the test database only once. Without `KNABJAM_TEST_DATABASE_URL`, the int
 
 ## Deployment
 
-Import the GitHub repository into a Vercel team with Pro enabled, set the environment variables from `.env.example`, and connect a hosted Supabase project. Vercel automatically creates preview deployments for pull requests. Live payments and mainnet remain disabled.
+Import the GitHub repository into a Vercel team with Pro enabled. Select `apps/web` as the root directory, choose the Next.js framework preset, and leave the build and output directory overrides disabled. Permit workspace files outside the root directory if Vercel offers that option. Set environment variables from `.env.example` for the appropriate deployment environment and connect a separate hosted Supabase project. Vercel can create Preview deployments from pull requests.
+
+To apply migrations to a separate hosted test project, verify the project reference and inspect the dry run before making changes:
+
+```sh
+pnpm supabase login
+pnpm supabase link YOUR_PREVIEW_PROJECT_REF
+pnpm supabase db push --remote --skip-vault --dry-run
+pnpm supabase db push --remote --skip-vault
+pnpm supabase migration list --remote
+```
+
+The last two commands target the linked hosted project; do not run them against a production database without a separate migration and backup plan. Never use a database reset to deploy migrations.
+
+The current public test deployment uses Vercel's **Production** environment with a separate Supabase test project. Its email and phone sign-in and QStash schedule have been exercised, but it is not production-ready and does not satisfy the separate Preview deployment gate. Live payments and mainnet remain disabled. See `docs/SECURITY.md` before exposing the app to real users.
 
 See `docs/SPEC.md` for product constraints and `docs/STATUS.md` for phase completion and external setup.
