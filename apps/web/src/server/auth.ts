@@ -15,7 +15,8 @@ import { sendPhoneVerification, verifyPhoneCode } from "./twilio-verify";
 
 export function createAuth() {
   const env = getAuthEnv();
-  const preview = process.env.VERCEL_ENV === "preview";
+  const development = process.env.NODE_ENV === "development";
+  const preview = !development && process.env.VERCEL_ENV === "preview";
   function previewOrigin(host: string) {
     if (!/^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.vercel\.app$/i.test(host)) {
       throw new Error("Invalid Vercel Preview hostname.");
@@ -29,6 +30,9 @@ export function createAuth() {
   const appUrl = preview && deploymentHost ? previewOrigin(deploymentHost) : env.APP_URL;
   const branchHost = process.env.VERCEL_BRANCH_URL;
   const trustedOrigins = [appUrl];
+  if (development && !trustedOrigins.includes("http://localhost:3000")) {
+    trustedOrigins.push("http://localhost:3000");
+  }
   if (preview && branchHost) {
     trustedOrigins.push(previewOrigin(branchHost));
   }

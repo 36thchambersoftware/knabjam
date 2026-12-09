@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@knabjam/config", () => ({
   getAuthEnv: () => ({
-    APP_URL: "http://localhost:3000",
+    APP_URL: process.env.APP_URL ?? "http://localhost:3000",
     DATABASE_URL: "postgresql://localhost/knabjam",
     BETTER_AUTH_SECRET: "a-secure-test-secret-with-at-least-32-characters",
     EMAIL_FROM: "test@example.com",
@@ -46,6 +46,16 @@ describe("authentication", () => {
     const context = await createAuth().$context;
     expect(context.isTrustedOrigin("http://localhost:3000")).toBe(true);
     expect(context.isTrustedOrigin("https://knabjam-git-test.vercel.app")).toBe(false);
+  });
+
+  it("trusts localhost in development even with Preview environment variables", async () => {
+    vi.stubEnv("NODE_ENV", "development");
+    vi.stubEnv("APP_URL", "https://knabjam.example.com");
+    vi.stubEnv("VERCEL_ENV", "preview");
+    vi.stubEnv("VERCEL_URL", "knabjam-abc.vercel.app");
+    const context = await createAuth().$context;
+    expect(context.isTrustedOrigin("http://localhost:3000")).toBe(true);
+    expect(context.isTrustedOrigin("https://knabjam-abc.vercel.app")).toBe(false);
   });
 
   it("fails closed when the Preview deployment hostname is absent or invalid", () => {

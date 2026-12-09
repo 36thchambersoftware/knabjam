@@ -20,6 +20,21 @@ Install pnpm with `npm install --global pnpm@12.26.0` on Ubuntu Server or macOS.
 
 The local Supabase services expose Studio and Mailpit; use the CLI output for their URLs. Better Auth is the application's identity provider; Supabase Auth is not used by the web app. Auth emails are sent by Resend, not Mailpit. Restart the web app after changing environment values.
 
+`DATABASE_URL` is the web application's runtime connection. The local example
+uses the local Supabase Postgres administrator for development only. Hosted
+deployments must use a restricted server-only login. Schema migrations use
+`MIGRATION_DATABASE_URL`, a separate privileged connection that must never be
+added to Vercel runtime environments. When it is unset, Drizzle uses the local
+Supabase default; set it explicitly when running migrations against another
+database.
+
+The security migrations create the `knabjam_app` login without assigning or
+changing a password. Set and verify a unique password for each hosted project
+through the provider's secure workflow and store it only in the relevant
+secret manager. Do not switch a deployed `DATABASE_URL` to this login until its
+transaction-pooler access and the app's authentication and outbox flows have
+been verified.
+
 ## Required provider setup
 
 - **Supabase:** local setup works without an account; create a hosted project for previews and use its transaction-pooler `DATABASE_URL`.
@@ -54,10 +69,12 @@ commit, share, or put it in a public environment variable. Plan key rotation
 and revocation before use.
 
 These tokens assume the Postgres `authenticated` role and can reach other
-Supabase APIs, not just Realtime. Verify grants and deny-by-default RLS on all
-exposed schemas. Disable public Realtime access, implement and test private
-channel policies, and verify allowed and denied access on the deployed project
-before enabling any Realtime feature.
+Supabase APIs, not just Realtime. The local migration restricts them to private
+`user:<uuid>` topics for broadcast and presence, and binds each message row to
+the authenticated channel context. Verify grants and deny-by-default RLS on
+all exposed schemas. Disable public Realtime access, import the signing key,
+and verify allowed and denied access on the deployed project before enabling
+any Realtime feature.
 
 ## Checks
 
@@ -67,7 +84,7 @@ The Postgres integration tests use a separate local database and never reset you
 
 ```sh
 docker exec supabase_db_knabjam createdb -U postgres knabjam_phase0_test
-DATABASE_URL=postgresql://postgres:postgres@127.0.0.1:54322/knabjam_phase0_test pnpm db:migrate
+MIGRATION_DATABASE_URL=postgresql://postgres:postgres@127.0.0.1:54322/knabjam_phase0_test pnpm db:migrate
 KNABJAM_TEST_DATABASE_URL=postgresql://postgres:postgres@127.0.0.1:54322/knabjam_phase0_test pnpm --filter @knabjam/db test
 ```
 

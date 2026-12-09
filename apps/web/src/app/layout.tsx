@@ -8,6 +8,8 @@ export const metadata: Metadata = {
     "Discover original art collections, open packs, and build a binder that feels like yours.",
 };
 
+export const dynamic = "force-dynamic";
+
 export default function RootLayout({
   children,
 }: Readonly<{

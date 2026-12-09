@@ -1,0 +1,64 @@
+# ADR 0002: Restricted database runtime role
+
+- Status: restricted-login migration applied locally and to the hosted test project; hosted application-flow verification and runtime switch pending
+- Date: 2026-12-09
+
+## Context
+
+The public test site currently connects to its hosted test database as the
+administrative `postgres` role. That role bypasses RLS and has privileges well
+beyond those needed by the application. Client-facing `anon` and
+`authenticated` roles must remain denied by default.
+
+## Proposed direction
+
+Use a dedicated server-only runtime login with no superuser, role creation,
+database creation, replication, or RLS-bypass privileges. Keep schema
+migrations on a separate administrative connection. Grant the runtime role
+only the table operations needed by implemented server functionality, with RLS
+policies explicitly scoped to that role. Never grant the role to `anon`,
+`authenticated`, or the Supabase API authenticator.
+
+Versioned migrations create a non-login `knabjam_runtime` group role with
+these initial grants and policies, plus a `knabjam_app` login role that
+inherits those grants without being allowed to `SET ROLE`. The login is created
+without assigning or changing a password; set and verify its credential
+separately through the provider's secure workflow before use.
+
+| Tables | Operations |
+| --- | --- |
+| `user`, `session`, `account`, `verification`, `rateLimit` | SELECT, INSERT, UPDATE, DELETE |
+| `idempotency_records`, `outbox_deliveries`, `feature_flags` | SELECT, INSERT, UPDATE |
+| `outbox_events`, `audit_log`, `config_versions` | SELECT, INSERT |
+
+No runtime access is proposed yet for `profiles` or `role_assignments`; add
+only the operations needed when their features are implemented. The runtime
+role remains privileged to process application data; RLS policies for it do not
+replace authorization in the public API.
+
+## Validation and remaining work
+
+An isolated Postgres database applies the actual migration. Tests verify the
+role attributes and grants, verify the `knabjam_app` membership is inherited
+but not settable, execute foundation writes with `SET ROLE knabjam_runtime`,
+and run the outbox worker under the restricted role. Tests also verify that
+ungranted profile, audit-delete and outbox-event-update operations fail, and
+that no Supabase API role is a member of the runtime group. The test
+membership grants are temporary and either rolled back or explicitly revoked.
+The hosted login successfully connected through the shared transaction pooler.
+A read-only catalog audit confirmed expected role attributes and membership,
+effective runtime table privileges, PUBLIC table ACLs, ownership, forced RLS,
+and runtime-only policies for the 13 application tables. The API roles are not
+members of the runtime group. The operator also signed in locally through the
+restricted connection and saw their existing phone verification state. With
+operator approval, hosted tests verified concurrent idempotent replays and
+conflict handling, feature flag versioning and audit, and concurrent
+database-only outbox processing. They left labeled synthetic records, including
+a disabled flag and a delivered event.
+
+Before switching the app connection, verify new-user phone verification,
+and an end-to-end signed QStash delivery through the restricted Supabase
+transaction-pooler connection. Verify client access paths beyond the audited
+tables and confirm migrations still use a separate administrative connection.
+Define rollback and incident procedures, then verify each environment
+independently.
