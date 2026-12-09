@@ -15,6 +15,7 @@
 - [x] Deploy and verify the returning-user fix on the public test site.
 - [x] Verify a new user's email and phone verification in Preview. The operator verified `auth.nabjam.app` in Resend, configured the Preview sender, and completed signup and phone verification with a separate test account.
 - [ ] TODO(phase-0): Roll out the Nabjam brand changes to Preview and update its `EMAIL_FROM` display name; verify the resulting sign-in email.
+- [ ] TODO(phase-0): Configure and verify the public `preview.nabjam.app` domain on the dedicated Preview branch. It will temporarily share the hosted test database; isolate it before relying on separation from the existing test site.
 - [ ] TODO(phase-0): Create provider credentials for production email, SMS verification, and hosted rate limiting; set secrets in Vercel.
 - [x] Apply local Supabase migrations against Postgres.
 - [x] Apply Supabase migrations through `0003` to the separate hosted test project.

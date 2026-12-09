@@ -36,12 +36,20 @@ export function createAuth() {
   if (preview && branchHost) {
     trustedOrigins.push(previewOrigin(branchHost));
   }
+  const customPreviewOrigin = preview ? env.PREVIEW_AUTH_ORIGIN : undefined;
+  if (customPreviewOrigin) trustedOrigins.push(customPreviewOrigin);
+  const baseURL = customPreviewOrigin
+    ? {
+        allowedHosts: trustedOrigins.map((origin) => new URL(origin).host),
+        protocol: "https" as const,
+      }
+    : appUrl;
   const resend = new Resend(env.RESEND_API_KEY);
   const db = getDb();
 
   return betterAuth({
     appName: "Nabjam",
-    baseURL: appUrl,
+    baseURL,
     basePath: "/api/auth",
     secret: env.BETTER_AUTH_SECRET,
     trustedOrigins,

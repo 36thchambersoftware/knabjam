@@ -16,6 +16,12 @@ const senderAddress = z.string().trim().refine(
 
 const authEnvSchema = z.object({
   ...commonEnv,
+  PREVIEW_AUTH_ORIGIN: z.url().refine((value) => {
+    const url = new URL(value);
+    return url.protocol === "https:" && !url.username && !url.password &&
+      url.pathname === "/" && !url.search && !url.hash;
+  }, "PREVIEW_AUTH_ORIGIN must be an HTTPS origin without credentials, path, query, or fragment.")
+    .transform((value) => new URL(value).origin).optional(),
   BETTER_AUTH_SECRET: z.string().min(32),
   EMAIL_FROM: senderAddress,
   RESEND_API_KEY: z.string().min(1),

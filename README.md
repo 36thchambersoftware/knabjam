@@ -56,6 +56,13 @@ and [DMARC guidance](https://resend.com/docs/dashboard/domains/dmarc) when
 managing email DNS. Sending does not create an inbox.
 Set the required auth, database, and Redis variables for each Vercel environment used. For preview auth, enable Vercel system environment variables; Better Auth uses the deployment-specific `VERCEL_URL` and also trusts the current `VERCEL_BRANCH_URL` when present. `APP_URL` must still be a valid URL in Preview, but need not change for every branch. In Production, set `APP_URL` to the exact production origin. An incorrect origin causes sign-in requests to fail with `INVALID_ORIGIN`. Environment-variable changes require a redeploy.
 
+For a custom Preview domain, set `PREVIEW_AUTH_ORIGIN` to its exact HTTPS origin
+(for example `https://preview.nabjam.app`), without a path. Better Auth accepts
+that origin in Preview only, alongside the deployment and branch URLs. Scope the
+variable to the intended Preview branch if other Preview deployments should not
+trust that origin. The public Preview currently shares the hosted test database;
+use a separate project before relying on isolation from the existing test site.
+
 After deploying a stable, reachable preview URL, create a QStash schedule that sends a POST to `QSTASH_OUTBOX_URL`; for example, `*/2 * * * *` runs every two minutes. Configure a separate database, signing keys, and schedule per environment. Protecting the preview with Vercel deployment authentication may prevent QStash from reaching it; configure an appropriate secure bypass before testing.
 
 The worker verifies QStash's signature and destination URL. Its handlers must perform database-only effects using the supplied transaction; unknown event types remain pending and cause a 503. No domain handlers are registered yet. Retries and schedules count toward QStash usage; two-minute scheduling alone uses approximately 720 messages per day.
