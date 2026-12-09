@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@knabjam/config", () => ({
   getAuthEnv: () => ({
@@ -21,7 +21,41 @@ vi.mock("@knabjam/db", async (importOriginal) => ({
 import { createAuth } from "./auth";
 
 describe("authentication", () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
   it("initializes with the configured database schema", async () => {
     await expect(createAuth().$context).resolves.toBeDefined();
+  });
+
+  it("trusts only the current Preview deployment and branch origins", async () => {
+    vi.stubEnv("VERCEL_ENV", "preview");
+    vi.stubEnv("VERCEL_URL", "knabjam-abc.vercel.app");
+    vi.stubEnv("VERCEL_BRANCH_URL", "knabjam-git-test.vercel.app");
+    const context = await createAuth().$context;
+    expect(context.isTrustedOrigin("https://knabjam-abc.vercel.app")).toBe(true);
+    expect(context.isTrustedOrigin("https://knabjam-git-test.vercel.app")).toBe(true);
+    expect(context.isTrustedOrigin("https://other.vercel.app")).toBe(false);
+  });
+
+  it("does not trust Preview origins in production", async () => {
+    vi.stubEnv("VERCEL_ENV", "production");
+    vi.stubEnv("VERCEL_URL", "knabjam-abc.vercel.app");
+    vi.stubEnv("VERCEL_BRANCH_URL", "knabjam-git-test.vercel.app");
+    const context = await createAuth().$context;
+    expect(context.isTrustedOrigin("http://localhost:3000")).toBe(true);
+    expect(context.isTrustedOrigin("https://knabjam-git-test.vercel.app")).toBe(false);
+  });
+
+  it("fails closed when the Preview deployment hostname is absent or invalid", () => {
+    vi.stubEnv("VERCEL_ENV", "preview");
+    vi.stubEnv("VERCEL_URL", "");
+    expect(() => createAuth()).toThrow("VERCEL_URL is required");
+    vi.stubEnv("VERCEL_URL", "example.com/path");
+    expect(() => createAuth()).toThrow("Invalid Vercel Preview hostname");
+    vi.stubEnv("VERCEL_URL", "knabjam-abc.vercel.app");
+    vi.stubEnv("VERCEL_BRANCH_URL", "other.example.com");
+    expect(() => createAuth()).toThrow("Invalid Vercel Preview hostname");
   });
 });

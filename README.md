@@ -30,7 +30,7 @@ The local Supabase services expose Studio and Mailpit; use the CLI output for th
 - **Vercel:** connect the GitHub repository to a Pro team/project and add the environment values in project settings to enable previews.
 
 Never put provider credentials in GitHub workflow files. Add them only in local ignored env files or provider secret stores.
-For preview auth, enable Vercel system environment variables so Better Auth can use the deployment-specific `VERCEL_URL`; set `APP_URL` to the exact production origin for production. An incorrect origin causes sign-in requests to fail with `INVALID_ORIGIN`. Environment-variable changes require a redeploy.
+Set the required auth, database, and Redis variables for each Vercel environment used. For preview auth, enable Vercel system environment variables; Better Auth uses the deployment-specific `VERCEL_URL` and also trusts the current `VERCEL_BRANCH_URL` when present. `APP_URL` must still be a valid URL in Preview, but need not change for every branch. In Production, set `APP_URL` to the exact production origin. An incorrect origin causes sign-in requests to fail with `INVALID_ORIGIN`. Environment-variable changes require a redeploy.
 
 After deploying a stable, reachable preview URL, create a QStash schedule that sends a POST to `QSTASH_OUTBOX_URL`; for example, `*/2 * * * *` runs every two minutes. Configure a separate database, signing keys, and schedule per environment. Protecting the preview with Vercel deployment authentication may prevent QStash from reaching it; configure an appropriate secure bypass before testing.
 

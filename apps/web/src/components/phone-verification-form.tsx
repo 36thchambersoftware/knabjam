@@ -13,7 +13,7 @@ const codeSchema = z.string().regex(/^\d{6}$/);
 
 export function PhoneVerificationForm() {
   const router = useRouter();
-  const { data: session, isPending: sessionPending } = authClient.useSession();
+  const { data: session, error: sessionError, isPending: sessionPending, refetch } = authClient.useSession();
   const [phoneNumber, setPhoneNumber] = useState("");
   const [code, setCode] = useState("");
   const [codeSent, setCodeSent] = useState(false);
@@ -86,12 +86,30 @@ export function PhoneVerificationForm() {
   if (sessionPending) {
     return <p className="auth-card">Checking your sign-in…</p>;
   }
+  if (sessionError) {
+    return (
+      <section className="auth-card">
+        <p role="alert">Could not check sign-in.</p>
+        <button className="auth-action-link" onClick={() => void refetch()} type="button">Retry</button>
+      </section>
+    );
+  }
   if (!session) {
     return (
       <section className="auth-card">
         <p className="eyebrow">One more step</p>
         <h1>Sign in to<br /><em>continue.</em></h1>
         <Link className="auth-action-link" href="/sign-in">Go to sign in</Link>
+      </section>
+    );
+  }
+
+  if (session.user.phoneNumberVerified) {
+    return (
+      <section className="auth-card">
+        <p className="eyebrow">Ready to collect</p>
+        <h1>Your phone is<br /><em>already verified.</em></h1>
+        <Link className="auth-action-link" href="/">Continue to Knabjam</Link>
       </section>
     );
   }

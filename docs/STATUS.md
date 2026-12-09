@@ -11,7 +11,8 @@
 - [x] Setup documentation and environment template.
 - [x] PWA manifest with 192px and 512px icons; Chromium reports no local installability errors.
 - [x] Run GitHub Actions on the hosted repository; lint, typecheck, isolated Postgres migrations/tests, and build passed on Node 22.
-- [ ] TODO(phase-0): Configure and verify a Vercel Preview deployment.
+- [x] Deploy a Vercel Preview; the operator verified sign-in on both the branch and deployment-specific URLs and the already-verified phone flow.
+- [ ] TODO(phase-0): Verify a new user's phone verification in Preview; deploy and verify the returning-user fix in the test site's Production environment.
 - [ ] TODO(phase-0): Create provider credentials for production email, SMS verification, and hosted rate limiting; set secrets in Vercel.
 - [x] Apply local Supabase migrations against Postgres.
 - [x] Apply Supabase migrations through `0003` to the separate hosted test project.
