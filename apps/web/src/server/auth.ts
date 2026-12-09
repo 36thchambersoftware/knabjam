@@ -15,10 +15,23 @@ import { sendPhoneVerification, verifyPhoneCode } from "./twilio-verify";
 
 export function createAuth() {
   const env = getAuthEnv();
-  const appUrl =
-    process.env.VERCEL_ENV === "preview" && process.env.VERCEL_URL
-      ? `https://${process.env.VERCEL_URL}`
-      : env.APP_URL;
+  const preview = process.env.VERCEL_ENV === "preview";
+  function previewOrigin(host: string) {
+    if (!/^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.vercel\.app$/i.test(host)) {
+      throw new Error("Invalid Vercel Preview hostname.");
+    }
+    return `https://${host}`;
+  }
+  const deploymentHost = process.env.VERCEL_URL;
+  if (preview && !deploymentHost) {
+    throw new Error("VERCEL_URL is required for Preview authentication.");
+  }
+  const appUrl = preview && deploymentHost ? previewOrigin(deploymentHost) : env.APP_URL;
+  const branchHost = process.env.VERCEL_BRANCH_URL;
+  const trustedOrigins = [appUrl];
+  if (preview && branchHost) {
+    trustedOrigins.push(previewOrigin(branchHost));
+  }
   const resend = new Resend(env.RESEND_API_KEY);
   const db = getDb();
 
@@ -27,7 +40,7 @@ export function createAuth() {
     baseURL: appUrl,
     basePath: "/api/auth",
     secret: env.BETTER_AUTH_SECRET,
-    trustedOrigins: [appUrl],
+    trustedOrigins,
     rateLimit: {
       enabled: true,
       window: 10,
