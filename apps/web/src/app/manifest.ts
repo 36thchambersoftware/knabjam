@@ -2,8 +2,8 @@ import type { MetadataRoute } from "next";
 
 export default function manifest(): MetadataRoute.Manifest {
   return {
-    name: "Knabjam — collect art, one card at a time",
-    short_name: "Knabjam",
+    name: "Nabjam — collect art, one card at a time",
+    short_name: "Nabjam",
     description: "Discover original art collections and build a binder that feels like yours.",
     start_url: "/",
     display: "standalone",

@@ -40,7 +40,7 @@ export function createAuth() {
   const db = getDb();
 
   return betterAuth({
-    appName: "Knabjam",
+    appName: "Nabjam",
     baseURL: appUrl,
     basePath: "/api/auth",
     secret: env.BETTER_AUTH_SECRET,
@@ -79,16 +79,16 @@ export function createAuth() {
         async sendVerificationOTP({ email, otp, type }) {
           const subject =
             type === "sign-in"
-              ? "Your Knabjam sign-in code"
+              ? "Your Nabjam sign-in code"
               : type === "email-verification"
-                ? "Verify your Knabjam email"
-                : "Reset your Knabjam password";
+                ? "Verify your Nabjam email"
+                : "Reset your Nabjam password";
           const { error } = await resend.emails.send({
             from: env.EMAIL_FROM,
             to: [email],
             subject,
-            text: `Your Knabjam verification code is ${otp}. It expires shortly.`,
-            html: `<p>Your Knabjam verification code is <strong>${otp}</strong>.</p><p>It expires shortly.</p>`,
+            text: `Your Nabjam verification code is ${otp}. It expires shortly.`,
+            html: `<p>Your Nabjam verification code is <strong>${otp}</strong>.</p><p>It expires shortly.</p>`,
           });
           if (error) {
             throw new Error("Resend could not deliver the authentication email.");

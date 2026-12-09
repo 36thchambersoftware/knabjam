@@ -1,6 +1,6 @@
-# Build Knabjam
+# Build Nabjam
 
-You are the lead engineer building **Knabjam**, a mobile-first web app where artists publish collectible art card sets and collectors open packs, complete sets, trade and compete. It is a spiritual successor to the former site NeonMob. Use only original branding, design and code.
+You are the lead engineer building **Nabjam**, a mobile-first web app where artists publish collectible art card sets and collectors open packs, complete sets, trade and compete. It is a spiritual successor to the former site NeonMob. Use only original branding, design and code.
 
 ## 0. How to work
 

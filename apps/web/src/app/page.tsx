@@ -31,8 +31,8 @@ export default function Home() {
   return (
     <main className="page-shell">
       <header className="site-header">
-        <Link aria-label="Knabjam home" className="wordmark" href="/">
-          knabjam<span aria-hidden="true">✳</span>
+        <Link aria-label="Nabjam home" className="wordmark" href="/">
+          nabjam<span aria-hidden="true">✳</span>
         </Link>
         <nav aria-label="Main navigation" className="main-nav">
           <a aria-current="page" href="#discover">Discover</a>
@@ -52,7 +52,7 @@ export default function Home() {
             <Button asChild>
               <a href="#discover">Explore collections <span aria-hidden="true">↗</span></a>
             </Button>
-            <a className="text-link" href="#how-it-works">How Knabjam works</a>
+            <a className="text-link" href="#how-it-works">How Nabjam works</a>
           </div>
           <p className="hero-footnote"><span aria-hidden="true">●</span> Made for the joy of collecting</p>
         </div>
@@ -72,7 +72,7 @@ export default function Home() {
             <article className={`collection-card ${collection.color}`} key={collection.name}>
               <div aria-hidden="true" className="collection-art">
                 <span className="collection-art-symbol">{["☾", "◌", "✳"][index]}</span>
-                <span className="collection-art-label">KNABJAM · 2026</span>
+                <span className="collection-art-label">NABJAM · 2026</span>
               </div>
               <div className="collection-info">
                 <div>
@@ -101,9 +101,9 @@ export default function Home() {
       </section>
 
       <footer className="site-footer">
-        <Link aria-label="Knabjam home" className="wordmark" href="/">knabjam<span aria-hidden="true">✳</span></Link>
+        <Link aria-label="Nabjam home" className="wordmark" href="/">nabjam<span aria-hidden="true">✳</span></Link>
         <p>Collect art. Keep the feeling.</p>
-        <span>© 2026 Knabjam</span>
+        <span>© 2026 Nabjam</span>
       </footer>
     </main>
   );

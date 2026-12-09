@@ -1,4 +1,4 @@
-# Knabjam engineering rules
+# Nabjam engineering rules
 
 - The server is authoritative for randomness, supply, ownership, prices, XP, and entitlements. Never trust client-calculated outcomes.
 - The web app uses the same public API as third parties; do not bypass API authorization with direct UI-to-database access.

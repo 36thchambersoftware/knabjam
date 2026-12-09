@@ -1,6 +1,9 @@
-# Knabjam
+# Nabjam
 
-Knabjam is a mobile-first collectible art card platform. Phase 0 establishes the monorepo, local Supabase/Postgres workflow, authentication foundations, public API conventions, and accessible design system.
+Nabjam is a mobile-first collectible art card platform. Phase 0 establishes the monorepo, local Supabase/Postgres workflow, authentication foundations, public API conventions, and accessible design system.
+
+Some internal identifiers retain the former `knabjam` name for compatibility,
+including package names, database roles, and the API problem type URI.
 
 ## Requirements
 
@@ -33,7 +36,8 @@ changing a password. Set and verify a unique password for each hosted project
 through the provider's secure workflow and store it only in the relevant
 secret manager. Do not switch a deployed `DATABASE_URL` to this login until its
 transaction-pooler access and the app's authentication and outbox flows have
-been verified.
+been verified. For password changes, follow the
+[database password rotation runbook](docs/database-password-rotation.md).
 
 ## Required provider setup
 
@@ -45,6 +49,11 @@ been verified.
 - **Vercel:** connect the GitHub repository to a Pro team/project and add the environment values in project settings to enable previews.
 
 Never put provider credentials in GitHub workflow files. Add them only in local ignored env files or provider secret stores.
+For Preview, `auth.nabjam.app` is verified in Resend and the sender uses that
+subdomain. Set `EMAIL_FROM` to `Nabjam <no-reply@auth.nabjam.app>` when updating
+the Preview sender display name. See [Resend's Namecheap DNS guide](https://resend.com/docs/guides/dns/namecheap)
+and [DMARC guidance](https://resend.com/docs/dashboard/domains/dmarc) when
+managing email DNS. Sending does not create an inbox.
 Set the required auth, database, and Redis variables for each Vercel environment used. For preview auth, enable Vercel system environment variables; Better Auth uses the deployment-specific `VERCEL_URL` and also trusts the current `VERCEL_BRANCH_URL` when present. `APP_URL` must still be a valid URL in Preview, but need not change for every branch. In Production, set `APP_URL` to the exact production origin. An incorrect origin causes sign-in requests to fail with `INVALID_ORIGIN`. Environment-variable changes require a redeploy.
 
 After deploying a stable, reachable preview URL, create a QStash schedule that sends a POST to `QSTASH_OUTBOX_URL`; for example, `*/2 * * * *` runs every two minutes. Configure a separate database, signing keys, and schedule per environment. Protecting the preview with Vercel deployment authentication may prevent QStash from reaching it; configure an appropriate secure bypass before testing.

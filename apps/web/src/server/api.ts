@@ -221,9 +221,9 @@ app.openapi(realtimeTokenRoute, async (c) => {
 app.doc("/v1/openapi.json", {
   openapi: "3.1.0",
   info: {
-    title: "Knabjam API",
+    title: "Nabjam API",
     version: "1.0.0",
-    description: "The versioned API used by Knabjam clients and integrations.",
+    description: "The versioned API used by Nabjam clients and integrations.",
   },
   servers: [{ url: "/api" }],
 });

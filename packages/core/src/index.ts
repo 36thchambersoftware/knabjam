@@ -1,4 +1,4 @@
-export const appName = "Knabjam";
+export const appName = "Nabjam";
 
 export const userRoles = [
   "collector",

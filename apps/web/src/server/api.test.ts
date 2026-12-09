@@ -20,7 +20,7 @@ describe("versioned API foundation", () => {
     expect(response.status).toBe(200);
     expect(document).toMatchObject({
       openapi: "3.1.0",
-      info: { title: "Knabjam API" },
+      info: { title: "Nabjam API" },
     });
     expect(document).toHaveProperty("paths./api/v1/health.get");
   });

@@ -40,7 +40,7 @@ export function AccountNav() {
 
   if (!session) {
     return (
-      <Button asChild aria-label="Sign in to Knabjam" variant="quiet">
+      <Button asChild aria-label="Sign in to Nabjam" variant="quiet">
         <Link href="/sign-in">Sign in</Link>
       </Button>
     );

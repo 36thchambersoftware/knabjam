@@ -109,7 +109,7 @@ export function PhoneVerificationForm() {
       <section className="auth-card">
         <p className="eyebrow">Ready to collect</p>
         <h1>Your phone is<br /><em>already verified.</em></h1>
-        <Link className="auth-action-link" href="/">Continue to Knabjam</Link>
+        <Link className="auth-action-link" href="/">Continue to Nabjam</Link>
       </section>
     );
   }

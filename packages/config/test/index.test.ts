@@ -5,7 +5,7 @@ const validEnv = {
   APP_URL: "http://localhost:3000",
   BETTER_AUTH_SECRET: "a".repeat(32),
   DATABASE_URL: "postgresql://postgres:postgres@localhost:54322/postgres",
-  EMAIL_FROM: "Knabjam <onboarding@resend.dev>",
+  EMAIL_FROM: "Nabjam <onboarding@resend.dev>",
   NODE_ENV: "test",
   RESEND_API_KEY: "re_test",
   TWILIO_ACCOUNT_SID: `AC${"a".repeat(32)}`,
