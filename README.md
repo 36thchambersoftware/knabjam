@@ -60,8 +60,10 @@ For a custom Preview domain, set `PREVIEW_AUTH_ORIGIN` to its exact HTTPS origin
 (for example `https://preview.nabjam.app`), without a path. Better Auth accepts
 that origin in Preview only, alongside the deployment and branch URLs. Scope the
 variable to the intended Preview branch if other Preview deployments should not
-trust that origin. The public Preview currently shares the hosted test database;
-use a separate project before relying on isolation from the existing test site.
+trust that origin. `preview.nabjam.app` is public and tracks the `preview` branch.
+It currently shares the hosted test database with the existing test site;
+QStash signing-key isolation is unverified. Isolate these before relying on
+environment separation.
 
 After deploying a stable, reachable preview URL, create a QStash schedule that sends a POST to `QSTASH_OUTBOX_URL`; for example, `*/2 * * * *` runs every two minutes. Configure a separate database, signing keys, and schedule per environment. Protecting the preview with Vercel deployment authentication may prevent QStash from reaching it; configure an appropriate secure bypass before testing.
 

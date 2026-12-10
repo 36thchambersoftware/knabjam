@@ -15,7 +15,8 @@
 - [x] Deploy and verify the returning-user fix on the public test site.
 - [x] Verify a new user's email and phone verification in Preview. The operator verified `auth.nabjam.app` in Resend, configured the Preview sender, and completed signup and phone verification with a separate test account.
 - [ ] TODO(phase-0): Roll out the Nabjam brand changes to Preview and update its `EMAIL_FROM` display name; verify the resulting sign-in email.
-- [ ] TODO(phase-0): Configure and verify the public `preview.nabjam.app` domain on the dedicated Preview branch. It will temporarily share the hosted test database; isolate it before relying on separation from the existing test site.
+- [x] Configure `preview.nabjam.app` on the dedicated `preview` branch. The operator verified sign-in; public homepage and health checks returned HTTP 200, and the unsigned outbox endpoint returned HTTP 401.
+- [ ] TODO(phase-0): Isolate the public Preview database and provider credentials from the existing test site before relying on environment separation. Preview currently shares the hosted test database; QStash signing-key isolation remains unverified.
 - [ ] TODO(phase-0): Create provider credentials for production email, SMS verification, and hosted rate limiting; set secrets in Vercel.
 - [x] Apply local Supabase migrations against Postgres.
 - [x] Apply Supabase migrations through `0003` to the separate hosted test project.
@@ -37,9 +38,10 @@
 - [x] The operator signed in locally using the restricted hosted connection and saw their existing phone verification state.
 - [x] The operator rotated the hosted `knabjam_app` password, updated the local connection, configured the Preview-only `DATABASE_URL` with that connection, and signed in to the redeployed Preview as an existing user.
 - [x] Exercise idempotency replay and conflict handling, feature flag versioning and audit, and concurrent outbox processing directly through the restricted hosted connection. The approved test left labeled synthetic records, including a disabled test flag and a delivered event.
-- [ ] TODO(phase-0): Verify an end-to-end signed QStash delivery using the restricted hosted connection before replacing the hosted test site's administrative connection; see `docs/adr/0002-restricted-runtime-role.md`.
+- [x] Verify an end-to-end signed QStash delivery through the Preview configured with the restricted hosted connection: the operator reported HTTP 204 and stopped the temporary Preview schedule. See `docs/adr/0002-restricted-runtime-role.md` for remaining switch criteria.
 - [x] Add nonce-based CSP through Next.js Proxy; production CSP does not allow inline scripts or eval.
-- [ ] TODO(phase-0): Verify nonce CSP and CSRF/origin behavior on a deployed Preview; nonce CSP requires dynamic rendering.
+- [x] Check the public Preview's script CSP: two responses used distinct nonces matching every script tag and omitted `unsafe-inline` and `unsafe-eval`. A cookie-bearing sign-out request from an untrusted origin returned HTTP 403.
+- [ ] TODO(phase-0): Complete deployed CSP and CSRF/origin verification, including legitimate browser flows and other relevant requests; nonce CSP requires dynamic rendering.
 - [x] Add automated Postgres integration coverage for migration application, idempotency, outbox atomicity, append-only events, and default-deny RLS.
 - [x] Document the initial security threat model in `docs/SECURITY.md`.
 - [ ] TODO(phase-0): Verify the outstanding security controls and deployment gates listed in `docs/SECURITY.md`.
@@ -56,4 +58,4 @@ No live payment, crypto, or mainnet integrations are enabled.
 - [x] Applied the restricted-role and private-Realtime migrations locally without resetting accounts; local app user-row count remained unchanged.
 - [x] Local email sign-in and phone verification exercised with provider accounts.
 - [x] Deployed test site health and rate limiting responded; email and phone sign-in were verified by the operator.
-- [ ] TODO(phase-0): Complete verification of the Vercel Preview deployment, including signed QStash delivery and deployed security checks. Existing-user sign-in and new-user email and phone verification worked after redeploying with the restricted Preview connection. The separate public test site uses Vercel's Production environment and a Supabase preview project; it is not production-ready.
+- [ ] TODO(phase-0): Complete deployed security checks for Vercel Preview. Existing-user sign-in, new-user email and phone verification, and signed QStash delivery worked with the configured restricted Preview connection. The separate public test site uses Vercel's Production environment and the same Supabase test project; it is not production-ready.

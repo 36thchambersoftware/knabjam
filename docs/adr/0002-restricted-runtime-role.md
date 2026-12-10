@@ -56,11 +56,12 @@ conflict handling, feature flag versioning and audit, and concurrent
 database-only outbox processing. They left labeled synthetic records, including
 a disabled flag and a delivered event. After configuring the restricted
 connection for Vercel Preview, the operator verified existing-user sign-in and
-new-user email and phone verification on a redeployed Preview.
+new-user email and phone verification on a redeployed Preview. A subsequent
+signed QStash delivery to the public custom Preview domain returned HTTP 204;
+the temporary schedule was stopped. An unsigned request returned HTTP 401.
 
-Before switching the public test site's app connection, verify an end-to-end
-signed QStash delivery through the restricted Supabase transaction-pooler
-connection. Verify client access paths beyond the audited
-tables and confirm migrations still use a separate administrative connection.
+Before switching the public test site's app connection, verify client access
+paths beyond the audited tables and confirm migrations still use a separate
+administrative connection.
 Define rollback and incident procedures, then verify each environment
 independently.
