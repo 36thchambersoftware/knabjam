@@ -52,6 +52,7 @@
 - [x] The operator enabled GitHub Dependabot alerts, secret scanning, and push protection. The initial Security view showed 17 open Dependabot alerts and no open secret-scanning alerts.
 - [ ] TODO(phase-0): Review and remediate applicable Dependabot alerts, verify scanning coverage for deployed branches, and monitor future alerts. No secret-scanning alerts is not proof that no secrets have leaked.
 - [x] Update workspace Vitest from 3.2.4 to 4.1.12 for the reported Vitest advisories; this also removes `tinypool` from the dependency graph. Use a scoped override for Drizzle's legacy loader to resolve patched esbuild 0.25.12. Workspace tests, typechecking, lint, build, Drizzle checks, and isolated Postgres migrations/tests passed locally. GitHub alerts remain open until the changes reach the branch GitHub scans; review the override when upgrading Drizzle Kit.
+- [ ] TODO(phase-0): Verify the Node 22 CI workflow on a Preview branch push with the updated dependency versions.
 - [ ] TODO(phase-1): Add Twilio Lookup checks and broader phone/IP/device anti-bot policy before free-pack claims.
 - [ ] TODO(phase-1): Support offline browsing of a user's binder once binder data is available.
 
