@@ -38,3 +38,10 @@ Preview and production are not approved merely because local checks pass. Verify
 the hosted database role and RLS, proxy/IP configuration, provider permissions,
 secret isolation, TLS, logging, backups, and the remaining controls above.
 Live payments and mainnet remain disabled by default.
+
+On public Preview, HTTP redirected to HTTPS and responses included HSTS and the
+configured browser security headers. Browser checks of the homepage and sign-in
+page found CSP violations from Vercel's Preview feedback toolbar: its script
+attempted inline styles and a `vercel.live` iframe. Review whether the toolbar
+is needed; do not weaken CSP just to enable it. These checks do not replace
+authenticated browser-flow or complete TLS and CSRF verification.

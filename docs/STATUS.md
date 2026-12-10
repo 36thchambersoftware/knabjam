@@ -41,10 +41,17 @@
 - [x] Verify an end-to-end signed QStash delivery through the Preview configured with the restricted hosted connection: the operator reported HTTP 204 and stopped the temporary Preview schedule. See `docs/adr/0002-restricted-runtime-role.md` for remaining switch criteria.
 - [x] Add nonce-based CSP through Next.js Proxy; production CSP does not allow inline scripts or eval.
 - [x] Check the public Preview's script CSP: two responses used distinct nonces matching every script tag and omitted `unsafe-inline` and `unsafe-eval`. A cookie-bearing sign-out request from an untrusted origin returned HTTP 403.
+- [x] Check public Preview transport and baseline headers: HTTP redirected to HTTPS; the HTTPS response included HSTS, `nosniff`, frame denial, and a referrer policy.
+- [x] The operator inspected the Preview session-token cookie in the browser: `Secure` and `HttpOnly` were enabled, and `SameSite` was `Lax`. No cookie value was shared.
+- [x] The operator successfully signed out and signed back in through the public Preview in a browser.
+- [ ] TODO(phase-0): Verify the Vercel Preview feedback toolbar is disabled on a new deployment. The operator disabled it for Pre-Production, but the current deployment's JavaScript bundle still loads its `vercel.live` script, causing blocked inline-style and iframe CSP violations in a fresh browser page. Recheck after redeployment; avoid weakening CSP solely to enable the toolbar.
 - [ ] TODO(phase-0): Complete deployed CSP and CSRF/origin verification, including legitimate browser flows and other relevant requests; nonce CSP requires dynamic rendering.
 - [x] Add automated Postgres integration coverage for migration application, idempotency, outbox atomicity, append-only events, and default-deny RLS.
 - [x] Document the initial security threat model in `docs/SECURITY.md`.
 - [ ] TODO(phase-0): Verify the outstanding security controls and deployment gates listed in `docs/SECURITY.md`.
+- [x] The operator enabled GitHub Dependabot alerts, secret scanning, and push protection. The initial Security view showed 17 open Dependabot alerts and no open secret-scanning alerts.
+- [ ] TODO(phase-0): Review and remediate applicable Dependabot alerts, verify scanning coverage for deployed branches, and monitor future alerts. No secret-scanning alerts is not proof that no secrets have leaked.
+- [x] Update workspace Vitest from 3.2.4 to 4.1.12 for the reported Vitest advisories; this also removes `tinypool` from the dependency graph. Use a scoped override for Drizzle's legacy loader to resolve patched esbuild 0.25.12. Workspace tests, typechecking, lint, build, Drizzle checks, and isolated Postgres migrations/tests passed locally. GitHub alerts remain open until the changes reach the branch GitHub scans; review the override when upgrading Drizzle Kit.
 - [ ] TODO(phase-1): Add Twilio Lookup checks and broader phone/IP/device anti-bot policy before free-pack claims.
 - [ ] TODO(phase-1): Support offline browsing of a user's binder once binder data is available.
 
