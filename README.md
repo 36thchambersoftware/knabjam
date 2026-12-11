@@ -77,7 +77,8 @@ Tokens expire after at most five minutes or when the session was due to expire,
 whichever comes first. Signing out does not immediately revoke an already issued
 token.
 
-Realtime is not enabled or verified yet. Before using it, follow
+Preview's private Realtime setup has been tested, but no user-facing Realtime
+features are enabled. For each additional environment, follow
 [Supabase's signing key instructions](https://supabase.com/docs/guides/auth/signing-keys#how-to-create-mint-jwts-if-access-to-the-private-key-or-shared-secret-is-not-possible)
 to generate and import a separate ES256 signing key for each environment. Set
 `SUPABASE_REALTIME_SIGNING_JWK` to the complete private JWK as a single-line
@@ -87,12 +88,14 @@ commit, share, or put it in a public environment variable. Plan key rotation
 and revocation before use.
 
 These tokens assume the Postgres `authenticated` role and can reach other
-Supabase APIs, not just Realtime. The local migration restricts them to private
+Supabase APIs, not just Realtime. The migration restricts them to private
 `user:<uuid>` topics for broadcast and presence, and binds each message row to
 the authenticated channel context. Verify grants and deny-by-default RLS on
 all exposed schemas. Disable public Realtime access, import the signing key,
 and verify allowed and denied access on the deployed project before enabling
-any Realtime feature.
+any Realtime feature. The current CSP permits browser connections only to the
+app itself; allow the necessary Supabase origins and test CSP when adding a
+browser Realtime client.
 
 ## Checks
 
@@ -124,6 +127,6 @@ pnpm supabase migration list --remote
 
 The last two commands target the linked hosted project; do not run them against a production database without a separate migration and backup plan. Never use a database reset to deploy migrations.
 
-The current public test deployment uses Vercel's **Production** environment with a separate Supabase test project. Its email and phone sign-in and QStash schedule have been exercised, but it is not production-ready and does not satisfy the separate Preview deployment gate. Live payments and mainnet remain disabled. See `docs/SECURITY.md` before exposing the app to real users.
+An earlier test deployment used Vercel's **Production** environment with a Supabase test project; the current Production database mapping has not been verified. Preview has separately exercised email and phone sign-in and signed QStash delivery. Neither deployment is production-ready. Live payments and mainnet remain disabled. See `docs/SECURITY.md` before exposing the app to real users.
 
 See `docs/SPEC.md` for product constraints and `docs/STATUS.md` for phase completion and external setup.
