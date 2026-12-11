@@ -24,10 +24,29 @@ import { createAuth } from "./auth";
 describe("authentication", () => {
   afterEach(() => {
     vi.unstubAllEnvs();
+    vi.restoreAllMocks();
   });
 
   it("initializes with the configured database schema", async () => {
     await expect(createAuth().$context).resolves.toBeDefined();
+  });
+
+  it("does not log auth library messages or errors containing sensitive data", async () => {
+    const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
+    const consoleWarn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const context = await createAuth().$context;
+    const sensitive = "private-test-value";
+
+    context.logger.error(`Failed query: ${sensitive}`, new Error(sensitive));
+    context.logger.error("Failed to read session from database", new Error(sensitive));
+    context.logger.warn(`Invalid value: ${sensitive}`);
+
+    expect(consoleError).toHaveBeenCalledTimes(2);
+    expect(consoleError.mock.calls).toEqual([
+      ["Authentication library event"],
+      ["Failed to read session from database"],
+    ]);
+    expect(consoleWarn).toHaveBeenCalledWith("Authentication library event");
   });
 
   it("trusts only the current Preview deployment and branch origins", async () => {

@@ -13,6 +13,13 @@ import { betterAuth } from "better-auth";
 import { emailOTP, phoneNumber } from "better-auth/plugins";
 import { sendPhoneVerification, verifyPhoneCode } from "./twilio-verify";
 
+const safeAuthLogMessages = new Set([
+  "INTERNAL_SERVER_ERROR",
+  "Failed to read session from database",
+  "Failed to delete session from database",
+  "Error pruning rate limit rows",
+]);
+
 export function createAuth() {
   const env = getAuthEnv();
   const development = process.env.NODE_ENV === "development";
@@ -53,6 +60,14 @@ export function createAuth() {
     basePath: "/api/auth",
     secret: env.BETTER_AUTH_SECRET,
     trustedOrigins,
+    logger: {
+      log(level, message) {
+        const category = safeAuthLogMessages.has(message) ? message : "Authentication library event";
+        if (level === "error") console.error(category);
+        else if (level === "warn") console.warn(category);
+        else console.info(category);
+      },
+    },
     rateLimit: {
       enabled: true,
       window: 10,

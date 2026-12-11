@@ -5,8 +5,9 @@
 
 ## Context
 
-The public test site currently connects to its hosted test database as the
-administrative `postgres` role. That role bypasses RLS and has privileges well
+An earlier public test deployment connected to a hosted test database as the
+administrative `postgres` role. The current Production database mapping and
+role are unverified. The `postgres` role bypasses RLS and has privileges well
 beyond those needed by the application. Client-facing `anon` and
 `authenticated` roles must remain denied by default.
 
@@ -60,8 +61,7 @@ new-user email and phone verification on a redeployed Preview. A subsequent
 signed QStash delivery to the public custom Preview domain returned HTTP 204;
 the temporary schedule was stopped. An unsigned request returned HTTP 401.
 
-Before switching the public test site's app connection, verify client access
-paths beyond the audited tables and confirm migrations still use a separate
-administrative connection.
-Define rollback and incident procedures, then verify each environment
-independently.
+Before switching any deployed app connection, verify its current target and
+role, client access paths beyond the audited tables, and that migrations use a
+separate administrative connection. Define rollback and incident procedures,
+then verify each environment independently.

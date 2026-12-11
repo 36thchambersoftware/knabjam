@@ -49,9 +49,8 @@ been verified. For password changes, follow the
 - **Vercel:** connect the GitHub repository to a Pro team/project and add the environment values in project settings to enable previews.
 
 Never put provider credentials in GitHub workflow files. Add them only in local ignored env files or provider secret stores.
-For Preview, `auth.nabjam.app` is verified in Resend and the sender uses that
-subdomain. Set `EMAIL_FROM` to `Nabjam <no-reply@auth.nabjam.app>` when updating
-the Preview sender display name. See [Resend's Namecheap DNS guide](https://resend.com/docs/guides/dns/namecheap)
+For Preview, `auth.nabjam.app` is verified in Resend and the operator confirmed
+that sign-in emails display `Nabjam` as the sender. See [Resend's Namecheap DNS guide](https://resend.com/docs/guides/dns/namecheap)
 and [DMARC guidance](https://resend.com/docs/dashboard/domains/dmarc) when
 managing email DNS. Sending does not create an inbox.
 Set the required auth, database, and Redis variables for each Vercel environment used. For preview auth, enable Vercel system environment variables; Better Auth uses the deployment-specific `VERCEL_URL` and also trusts the current `VERCEL_BRANCH_URL` when present. `APP_URL` must still be a valid URL in Preview, but need not change for every branch. In Production, set `APP_URL` to the exact production origin. An incorrect origin causes sign-in requests to fail with `INVALID_ORIGIN`. Environment-variable changes require a redeploy.
@@ -61,9 +60,9 @@ For a custom Preview domain, set `PREVIEW_AUTH_ORIGIN` to its exact HTTPS origin
 that origin in Preview only, alongside the deployment and branch URLs. Scope the
 variable to the intended Preview branch if other Preview deployments should not
 trust that origin. `preview.nabjam.app` is public and tracks the `preview` branch.
-It currently shares the hosted test database with the existing test site;
-QStash signing-key isolation is unverified. Isolate these before relying on
-environment separation.
+Preview uses the `knabjam-preview` Supabase project. The Production database
+mapping and QStash signing-key isolation remain unverified; confirm them before
+relying on environment separation.
 
 After deploying a stable, reachable preview URL, create a QStash schedule that sends a POST to `QSTASH_OUTBOX_URL`; for example, `*/2 * * * *` runs every two minutes. Configure a separate database, signing keys, and schedule per environment. Protecting the preview with Vercel deployment authentication may prevent QStash from reaching it; configure an appropriate secure bypass before testing.
 
@@ -97,6 +96,34 @@ any Realtime feature. The current CSP permits browser connections only to the
 app itself; allow the necessary Supabase origins and test CSP when adding a
 browser Realtime client.
 
+#### Signing-key rotation plan
+
+This plan has not yet been rehearsed. Rotation affects the entire Supabase
+project, including any other consumers of its signing keys; inventory those
+consumers and token lifetimes first. Do not rotate or revoke a key without
+separate approval.
+
+1. Prepare a new ES256 private JWK for the target environment and import it as
+   a standby signing key using the Supabase instructions above. Keep both
+   private keys in approved secret storage; never print them.
+2. Coordinate Supabase's key rotation and the Vercel secret update and
+   redeployment. Supabase says rotation retains trust in the previous key,
+   while its Auth server begins signing with the new one. Nabjam signs its own
+   tokens, so its deployments must also be updated. Inventory older deployments
+   and other issuers that could still use the old key.
+3. Verify new tokens and private-channel allow/deny behavior, plus other
+   affected Supabase APIs, without exposing tokens. Keep the prior key for
+   rollback until all issuers have switched and their outstanding tokens and
+   other dependencies have been accounted for. The five-minute Nabjam token
+   lifetime alone does not determine when other consumers' tokens expire.
+4. Only after a separately approved verification, revoke the old key according
+   to [Supabase's rotation guidance](https://supabase.com/docs/guides/auth/signing-keys#rotating-and-revoking-keys).
+   In an active compromise, prioritize incident containment over a planned
+   overlap and assess all affected services. External JWKS caches can delay
+   revocation; Realtime channel permissions are cached until token refresh or
+   expiry. Test the actual recovery and disconnection behavior rather than
+   assuming immediate revocation everywhere.
+
 ## Checks
 
 Run `pnpm lint`, `pnpm typecheck`, `pnpm test`, and `pnpm build`.
@@ -128,5 +155,64 @@ pnpm supabase migration list --remote
 The last two commands target the linked hosted project; do not run them against a production database without a separate migration and backup plan. Never use a database reset to deploy migrations.
 
 An earlier test deployment used Vercel's **Production** environment with a Supabase test project; the current Production database mapping has not been verified. Preview has separately exercised email and phone sign-in and signed QStash delivery. Neither deployment is production-ready. Live payments and mainnet remain disabled. See `docs/SECURITY.md` before exposing the app to real users.
+
+### Production rollout checklist
+
+This is a checklist for a future, separately approved rollout, not evidence that
+Production has been configured. Record results in `docs/STATUS.md` without
+recording credentials, session tokens, contact details, or connection URLs.
+Complete the outstanding Phase 0 checks before treating Production as ready.
+
+1. **Identify and isolate environments.** Privately verify which Supabase
+   project the Vercel Production `DATABASE_URL` actually reaches; project
+   names alone are not proof. Confirm Preview and Production databases and
+   provider credentials are appropriately isolated, including QStash signing
+   keys. If a hidden secret cannot be verified safely, stop and plan a secure
+   verification or replacement. Do not change Production without approval.
+2. **Prepare recovery before mutations.** The operator plans to upgrade
+   Supabase and configure backups for both projects during Production setup.
+   Verify backup availability and retention for each project. Rehearse a
+   Preview restore to an isolated project, verify the restored data and
+   application access, and separately verify Production backup and recovery
+   before launch. Obtain approval before provisioning a restore target or
+   copying data. Never restore over a live project as a test. Database backups
+   omit Storage objects; daily backups omit custom role passwords. Plan their
+   recovery separately.
+3. **Prepare the database.** Confirm the Production project and its migration
+   history, take and verify an appropriate backup, and review pending
+   migrations and a dry run. Apply migrations only with explicit approval and
+   a separate administrative connection; never reset the database. Verify the
+   restricted `knabjam_app` login, pooler access, grants, forced RLS and API-role
+   separation as described in
+   [ADR 0002](docs/adr/0002-restricted-runtime-role.md). Set its unique
+   password privately using the
+   [password runbook](docs/database-password-rotation.md). Plan and approve
+   rollback before switching the runtime connection.
+4. **Configure providers and deploy.** Prepare environment-scoped auth, email,
+   SMS, Redis and QStash credentials in provider secret stores; set the exact
+   Production `APP_URL` and outbox destination. Changing an existing auth
+   secret can affect sessions; assess existing consumers first. Set the
+   restricted transaction-pooler `DATABASE_URL` only after its checks pass;
+   never put migration credentials in the runtime environment. Redeploy after
+   approved Vercel environment changes. Confirm the deployment and database
+   schema are compatible before routing traffic.
+5. **Verify the deployed environment.** Independently test sign-in, email and
+   phone verification, sign-out, cookies, CSP, CSRF/origin handling, proxy/IP
+   trust and rate limiting. Test an unsigned QStash request is rejected and an
+   authorized delivery succeeds with the intended destination and isolated
+   keys. Schedule jobs only after approval. Review permissions, secret and
+   dependency alerts, logs, retention and monitoring; do not put secrets or
+   contact details in test output.
+6. **Gate Realtime separately.** Before enabling a feature, disable public
+   Realtime access, configure a separate signing key, audit exposed schemas
+   and other Supabase APIs, and test own-topic access plus denial of other
+   topics and public channels. Plan rotation and revocation. Repeat these
+   checks in Production; Preview results do not prove Production is safe.
+
+For an incident, stop rollout and relevant schedules, preserve diagnostic
+evidence without secrets, and use the pre-approved rollback plan. Reverting a
+deployment does not undo database changes; verify schema and credential
+compatibility before reverting. Restore data only after separate approval and
+an assessment of data loss and downtime.
 
 See `docs/SPEC.md` for product constraints and `docs/STATUS.md` for phase completion and external setup.
