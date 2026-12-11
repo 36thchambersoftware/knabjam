@@ -30,7 +30,9 @@
 - [ ] TODO(phase-0): Verify environment isolation and all exposed Supabase client paths, plan signing-key rotation and revocation, and configure and test separate Realtime keys and private-channel access for each environment before enabling Realtime features.
 - [x] The operator disabled public Realtime access in `knabjam-preview`, imported and activated an ES256 signing key, retained the previous key for rollback, and configured the signing secret for Vercel Preview.
 - [x] The operator checked the Preview project's exposed `public` and `graphql_public` schemas: all 13 API-accessible application tables have forced RLS, their policies target only `knabjam_runtime`, and neither API role is a runtime member. API roles had function execution grants for GraphQL and two trigger-only functions. The hosted Realtime message policies matched the intended per-user read and write policies.
-- [x] The operator verified Preview's signed token could send and receive a private broadcast and Presence; another user's topic and a public topic were denied. The Data API returned no user or session rows for that token, and an anonymous token request returned HTTP 401. GraphQL, Storage, and other exposed access paths remain to be verified.
+- [x] The operator verified Preview's signed token could send and receive a private broadcast and Presence; another user's topic and a public topic were denied. The Data API returned no user or session rows for that token, and an anonymous token request returned HTTP 401.
+- [x] The operator checked Preview Storage: there are no buckets or policies on `storage.buckets` or `storage.objects`. RLS is enabled but not forced on both tables; `anon` and `authenticated` are neither superusers nor RLS-bypass roles and do not inherit table ownership. Both roles have at least one table grant; individual grants and live Storage API behavior were not tested.
+- [x] The operator confirmed the `pg_graphql` extension is not enabled in Preview. Its API was not tested live; other exposed access paths remain to be verified.
 - [ ] TODO(phase-1): Before adding a browser Realtime client, allow only the required Supabase connection origins in CSP and test the deployed policy; the current `connect-src 'self'` blocks direct browser connections to Supabase.
 - [ ] TODO(phase-0): Provision a restricted hosted login and verify role grants, RLS behavior, and application flows before changing the hosted runtime connection.
 - [x] Confirm all 13 application tables in the hosted test project have forced RLS enabled; 11 now have runtime-only policies and two have no policies.
@@ -47,6 +49,8 @@
 - [x] Add nonce-based CSP through Next.js Proxy; production CSP does not allow inline scripts or eval.
 - [x] Check the public Preview's script CSP: two responses used distinct nonces matching every script tag and omitted `unsafe-inline` and `unsafe-eval`. A cookie-bearing sign-out request from an untrusted origin returned HTTP 403.
 - [x] Check public Preview transport and baseline headers: HTTP redirected to HTTPS; the HTTPS response included HSTS, `nosniff`, frame denial, and a referrer policy.
+- [x] Check Preview API rate limiting with no `X-Forwarded-For` header and two different spoofed values: all three unauthenticated token requests returned HTTP 401 and the reported remaining quota decreased from 99 to 98 to 97. This is evidence that those requests shared a rate-limit bucket, not a complete proxy or authentication-limiter audit.
+- [x] Check an unauthenticated cross-origin request to the Preview Realtime token endpoint: GET returned HTTP 401 and OPTIONS returned HTTP 204, neither with an `Access-Control-Allow-Origin` header. Authenticated cross-origin behavior and other endpoints remain unverified.
 - [x] The operator inspected the Preview session-token cookie in the browser: `Secure` and `HttpOnly` were enabled, and `SameSite` was `Lax`. No cookie value was shared.
 - [x] The operator successfully signed out and signed back in through the public Preview in a browser.
 - [x] Verify the Vercel Preview feedback toolbar is disabled on a new deployment. After the operator disabled it for Pre-Production and Preview redeployed, browser checks of the homepage and sign-in page found no `vercel.live` script or CSP violations.
@@ -54,10 +58,14 @@
 - [x] Add automated Postgres integration coverage for migration application, idempotency, outbox atomicity, append-only events, and default-deny RLS.
 - [x] Document the initial security threat model in `docs/SECURITY.md`.
 - [ ] TODO(phase-0): Verify the outstanding security controls and deployment gates listed in `docs/SECURITY.md`.
+- [x] The operator checked the Preview project's Supabase backup page: its Free plan does not include scheduled project backups. No backup or restore test was performed; Production's backup configuration remains unverified.
+- [x] The operator chose to treat Preview data as disposable for now; Preview has no verified backup or recovery procedure.
+- [ ] TODO(phase-0): At Production setup, upgrade Supabase and configure backups for Preview and Production. Rehearse an isolated restore using Preview, then separately verify Production backups and recovery before production. Preview data remains disposable until protected.
 - [x] The operator enabled GitHub Dependabot alerts, secret scanning, and push protection. The initial Security view showed 17 open Dependabot alerts and no open secret-scanning alerts.
 - [ ] TODO(phase-0): Review and remediate applicable Dependabot alerts, verify scanning coverage for deployed branches, and monitor future alerts. No secret-scanning alerts is not proof that no secrets have leaked.
 - [x] Update workspace Vitest from 3.2.4 to 4.1.12 for the reported Vitest advisories; this also removes `tinypool` from the dependency graph. Use a scoped override for Drizzle's legacy loader to resolve patched esbuild 0.25.12. Workspace tests, typechecking, lint, build, Drizzle checks, and isolated Postgres migrations/tests passed locally. GitHub alerts remain open until the changes reach the branch GitHub scans; review the override when upgrading Drizzle Kit.
 - [x] Verify the Node 22 CI workflow on a Preview branch push with the updated dependency versions. GitHub Actions passed for commit `bb078da`.
+- [x] The operator confirmed all 17 alerts remain open. The remote default branch is `main`, which still specifies Vitest 3.2.4; Preview specifies 4.1.12 and has not been merged into `main`. Verify the alerts again after the fixes reach the scanned branch; do not merge to Production without separate approval.
 - [ ] TODO(phase-1): Add Twilio Lookup checks and broader phone/IP/device anti-bot policy before free-pack claims.
 - [ ] TODO(phase-1): Support offline browsing of a user's binder once binder data is available.
 
