@@ -30,7 +30,7 @@ checklists; the controls below do not claim compliance.
 | Unsafe Realtime access | The API issues non-cacheable, short-lived ES256 tokens using a stable UUID mapping. Preview has public Realtime disabled and a separate signing key; hosted tests verified own-topic broadcast and Presence, denial of another user's topic and a public topic, and no user or session rows through the Data API. Preview has no Storage buckets or policies on its buckets and objects tables; RLS is enabled and neither API role bypasses it or inherits table ownership. The `pg_graphql` extension is disabled. | A subsequent live Storage and GraphQL check was inconclusive because its authentication check failed. Investigate that failure and verify other exposed Supabase APIs, environment isolation, and separate keys and private-channel authorization per environment before enabling features. Plan key rotation and revocation; tokens remain valid until expiry after sign-out. |
 | Browser injection and cross-site attacks | Better Auth has origin checks; inputs at existing boundaries use Zod. A nonce-based CSP is added by Next.js Proxy, with nonces on production scripts/styles and development-only eval and inline-style allowances. The app also sets `nosniff`, frame denial, and a referrer policy. | Verify CSP behavior and headers on a deployed Preview, review third-party scripts, and complete deployed CSRF/origin checks. Nonce CSP requires dynamic rendering and reduces static/CDN caching. |
 | Compromised dependencies or credentials | Dependencies are pinned, local secret files are ignored, and the operator enabled GitHub Dependabot alerts, secret scanning, and push protection. | Review dependency alerts on the scanned branch, verify deployed-branch coverage, restrict provider access, rotate credentials, and configure alerting. |
-| Data loss | Local migrations are versioned. The Preview project's Supabase Free plan does not include scheduled project backups; the operator treats Preview data as disposable for now. | Revisit Preview backups before relying on its data; verify Production backup configuration and test a restore before production. Migrations alone are not data backups. |
+| Data loss | Local migrations are versioned. After upgrading Supabase, the operator reported available backups for Preview and the intended Production project. | Verify retention and independently test recovery; the Vercel Production database mapping remains unverified. Migrations alone are not data backups. |
 
 ## Deployment gate
 
@@ -51,8 +51,12 @@ cross-origin browser GET from a temporary localhost page was blocked by CORS;
 no cookie was visible in the browser's request headers. Earlier tests that
 attempted to inject an Origin into browser requests are inconclusive: a local
 diagnostic showed the automation's reported Origin differed from what the
-server received. Authenticated Origin and CSRF behavior remains to be verified;
-CORS is not authorization.
+server received. A subsequent real same-site, cross-origin POST to the
+non-mutating session endpoint carried the expected untrusted Origin and the
+Better Auth session cookie and returned HTTP 403; the session remained usable.
+The same-origin POST returned HTTP 405, so it was not a successful-method
+control. Other authenticated Origin and CSRF checks remain open; CORS is not
+authorization.
 
 Supabase database backups do not include Storage objects, and daily backups omit
 custom role passwords. Include object recovery and restricted-login credential
@@ -78,3 +82,13 @@ effective SELECT, INSERT, UPDATE, and DELETE table privileges on both
 it or inherits ownership, and no policies were present when checked. Table
 grants do not by themselves establish effective row access, and this catalog
 inventory does not verify Storage API service behavior or writes.
+
+The spec says not to log phone numbers. [Twilio documents Verify logs](https://www.twilio.com/docs/verify/viewing-logs-with-twilio-console)
+that can be searched by destination phone number. Verify the project's actual
+visibility, retention, access, and Verify-specific redaction options before
+claiming the requirement is met; Programmable Messaging redaction must not be
+assumed to cover Verify. The [Verification API reference](https://www.twilio.com/docs/verify/api/verification)
+labels the destination field `PII MTL: 30 days`; that field label alone does not
+establish the retention or redaction behavior of Verify logs. Twilio's [general
+retention guidance](https://help.twilio.com/articles/4410585868443) describes
+MTL as a minimum time to live, not an automatic deletion deadline.

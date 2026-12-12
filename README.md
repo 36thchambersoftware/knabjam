@@ -169,9 +169,9 @@ Complete the outstanding Phase 0 checks before treating Production as ready.
    provider credentials are appropriately isolated, including QStash signing
    keys. If a hidden secret cannot be verified safely, stop and plan a secure
    verification or replacement. Do not change Production without approval.
-2. **Prepare recovery before mutations.** The operator plans to upgrade
-   Supabase and configure backups for both projects during Production setup.
-   Verify backup availability and retention for each project. Rehearse a
+2. **Prepare recovery before mutations.** After the Supabase upgrade, the
+   operator reported backups available for Preview and the intended Production
+   project. Verify retention and recovery for each project. Rehearse a
    Preview restore to an isolated project, verify the restored data and
    application access, and separately verify Production backup and recovery
    before launch. Obtain approval before provisioning a restore target or
