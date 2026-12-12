@@ -10,6 +10,9 @@ describe("versioned API foundation", () => {
       .toBe("AUTH_HOST_NOT_ALLOWED");
     expect(safeErrorDiagnostic(new Error("Could not determine host from request headers.")))
       .toBe("AUTH_HOST_UNAVAILABLE");
+    const tlsError = Object.assign(new Error("private connection details"), { code: "SELF_SIGNED_CERT_IN_CHAIN" });
+    expect(safeErrorDiagnostic(new Error("Failed query: private parameters", { cause: tlsError })))
+      .toBe("SELF_SIGNED_CERT_IN_CHAIN");
     expect(safeErrorDiagnostic(new Error("Failed query: private parameters")))
       .toBe("DATABASE_QUERY_FAILED");
     expect(safeErrorDiagnostic(new Error("private connection details"))).toBeUndefined();

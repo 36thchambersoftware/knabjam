@@ -20,9 +20,10 @@ const app = new OpenAPIHono<ApiEnv>().basePath("/api");
 let limiter: Ratelimit | undefined;
 
 const safeErrorCodes = new Set([
-  "08001", "08006", "28P01", "3D000", "42501", "53300",
-  "EAI_AGAIN", "ECONNREFUSED", "ECONNRESET", "ENETUNREACH", "ENOTFOUND", "ETIMEDOUT",
-  "CERT_HAS_EXPIRED", "DEPTH_ZERO_SELF_SIGNED_CERT", "UNABLE_TO_VERIFY_LEAF_SIGNATURE",
+  "08001", "08006", "28000", "28P01", "3D000", "42501", "42P01", "53300", "57P03", "XX000",
+  "EAI_AGAIN", "ECONNABORTED", "ECONNREFUSED", "ECONNRESET", "ENETUNREACH", "ENOTFOUND", "ETIMEDOUT",
+  "CERT_HAS_EXPIRED", "DEPTH_ZERO_SELF_SIGNED_CERT", "ERR_TLS_CERT_ALTNAME_INVALID",
+  "SELF_SIGNED_CERT_IN_CHAIN", "UNABLE_TO_GET_ISSUER_CERT_LOCALLY", "UNABLE_TO_VERIFY_LEAF_SIGNATURE",
 ]);
 
 export function safeErrorDiagnostic(error: unknown): string | undefined {
@@ -37,6 +38,10 @@ export function safeErrorDiagnostic(error: unknown): string | undefined {
     }
     if (current.message.startsWith("Could not determine host from request headers.")) {
       return "AUTH_HOST_UNAVAILABLE";
+    }
+    if (current.message === "Connection terminated due to connection timeout" ||
+      current.message === "timeout exceeded when trying to connect") {
+      return "DATABASE_CONNECTION_TIMEOUT";
     }
     if (current.message.startsWith("Failed query:")) queryFailed = true;
     const code: unknown = Reflect.get(current, "code");
