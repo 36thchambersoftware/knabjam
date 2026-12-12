@@ -31,6 +31,15 @@ added to Vercel runtime environments. When it is unset, Drizzle uses the local
 Supabase default; set it explicitly when running migrations against another
 database.
 
+For hosted databases whose certificate chain requires a custom CA, set
+`DATABASE_CA_CERT` to the complete PEM certificate downloaded from the target
+project's Supabase Database Settings. Remove SSL-related query parameters,
+including `sslmode`, from `DATABASE_URL` when setting it; the application
+enables TLS with CA and hostname verification. Scope the certificate to the
+matching deployment environment, and verify a new connection after redeploying.
+Do not disable certificate verification. See
+[Supabase's SSL guidance](https://supabase.com/docs/guides/platform/ssl-enforcement).
+
 The security migrations create the `knabjam_app` login without assigning or
 changing a password. Set and verify a unique password for each hosted project
 through the provider's secure workflow and store it only in the relevant
@@ -60,7 +69,8 @@ For a custom Preview domain, set `PREVIEW_AUTH_ORIGIN` to its exact HTTPS origin
 that origin in Preview only, alongside the deployment and branch URLs. Scope the
 variable to the intended Preview branch if other Preview deployments should not
 trust that origin. `preview.nabjam.app` is public and tracks the `preview` branch.
-Preview uses the `knabjam-preview` Supabase project. The Production database
+Preview is being moved from the standalone `knabjam-preview` project to a
+branch of `knabjam`; the cutover is not yet verified. The Production database
 mapping and QStash signing-key isolation remain unverified; confirm them before
 relying on environment separation.
 
