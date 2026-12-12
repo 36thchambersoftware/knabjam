@@ -1,7 +1,20 @@
 import { describe, expect, it } from "vitest";
-import { app } from "./api";
+import { app, safeErrorDiagnostic } from "./api";
 
 describe("versioned API foundation", () => {
+  it("reports allowlisted diagnostics without exposing error details", () => {
+    const cause = Object.assign(new Error("private connection details"), { code: "28P01" });
+    expect(safeErrorDiagnostic(new Error("Failed query: private parameters", { cause })))
+      .toBe("28P01");
+    expect(safeErrorDiagnostic(new Error('Host "private.example" is not in the allowed hosts list.')))
+      .toBe("AUTH_HOST_NOT_ALLOWED");
+    expect(safeErrorDiagnostic(new Error("Could not determine host from request headers.")))
+      .toBe("AUTH_HOST_UNAVAILABLE");
+    expect(safeErrorDiagnostic(new Error("Failed query: private parameters")))
+      .toBe("DATABASE_QUERY_FAILED");
+    expect(safeErrorDiagnostic(new Error("private connection details"))).toBeUndefined();
+  });
+
   it("serves liveness without external rate-limit credentials", async () => {
     const response = await app.request("/api/v1/health");
     const body: unknown = await response.json();

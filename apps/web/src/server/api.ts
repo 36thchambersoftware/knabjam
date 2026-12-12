@@ -19,6 +19,33 @@ type ApiEnv = {
 const app = new OpenAPIHono<ApiEnv>().basePath("/api");
 let limiter: Ratelimit | undefined;
 
+const safeErrorCodes = new Set([
+  "08001", "08006", "28P01", "3D000", "42501", "53300",
+  "EAI_AGAIN", "ECONNREFUSED", "ECONNRESET", "ENETUNREACH", "ENOTFOUND", "ETIMEDOUT",
+  "CERT_HAS_EXPIRED", "DEPTH_ZERO_SELF_SIGNED_CERT", "UNABLE_TO_VERIFY_LEAF_SIGNATURE",
+]);
+
+export function safeErrorDiagnostic(error: unknown): string | undefined {
+  let current = error;
+  let queryFailed = false;
+  for (let depth = 0; depth < 4 && current instanceof Error; depth++) {
+    if (
+      current.message.startsWith('Host "') &&
+      current.message.includes('" is not in the allowed hosts list.')
+    ) {
+      return "AUTH_HOST_NOT_ALLOWED";
+    }
+    if (current.message.startsWith("Could not determine host from request headers.")) {
+      return "AUTH_HOST_UNAVAILABLE";
+    }
+    if (current.message.startsWith("Failed query:")) queryFailed = true;
+    const code: unknown = Reflect.get(current, "code");
+    if (typeof code === "string" && safeErrorCodes.has(code)) return code;
+    current = current.cause;
+  }
+  return queryFailed ? "DATABASE_QUERY_FAILED" : undefined;
+}
+
 function problemResponse(
   status: number,
   title: string,
@@ -131,6 +158,7 @@ app.onError((error, c) => {
   console.error("API request failed", {
     requestId,
     errorName: error instanceof Error ? error.name : "UnknownError",
+    diagnostic: safeErrorDiagnostic(error),
   });
   return problemResponse(
     500,
