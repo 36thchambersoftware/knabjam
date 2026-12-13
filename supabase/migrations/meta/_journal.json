@@ -29,6 +29,34 @@
       "when": 1796803172729,
       "tag": "0003_dry_mandrill",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1796821891000,
+      "tag": "20261209131131_phase0_phase0_security_baseline",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1796826600000,
+      "tag": "20261209143000_realtime_topic_binding",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1796828400000,
+      "tag": "20261209150000_runtime_role_membership_guard",
+      "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1796832000000,
+      "tag": "20261209160000_runtime_login_role",
+      "breakpoints": true
     }
   ]
 }

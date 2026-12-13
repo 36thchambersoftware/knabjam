@@ -19,6 +19,38 @@ type ApiEnv = {
 const app = new OpenAPIHono<ApiEnv>().basePath("/api");
 let limiter: Ratelimit | undefined;
 
+const safeErrorCodes = new Set([
+  "08001", "08006", "28000", "28P01", "3D000", "42501", "42P01", "53300", "57P03", "XX000",
+  "EAI_AGAIN", "ECONNABORTED", "ECONNREFUSED", "ECONNRESET", "ENETUNREACH", "ENOTFOUND", "ETIMEDOUT",
+  "CERT_HAS_EXPIRED", "DEPTH_ZERO_SELF_SIGNED_CERT", "ERR_TLS_CERT_ALTNAME_INVALID",
+  "SELF_SIGNED_CERT_IN_CHAIN", "UNABLE_TO_GET_ISSUER_CERT_LOCALLY", "UNABLE_TO_VERIFY_LEAF_SIGNATURE",
+]);
+
+export function safeErrorDiagnostic(error: unknown): string | undefined {
+  let current = error;
+  let queryFailed = false;
+  for (let depth = 0; depth < 4 && current instanceof Error; depth++) {
+    if (
+      current.message.startsWith('Host "') &&
+      current.message.includes('" is not in the allowed hosts list.')
+    ) {
+      return "AUTH_HOST_NOT_ALLOWED";
+    }
+    if (current.message.startsWith("Could not determine host from request headers.")) {
+      return "AUTH_HOST_UNAVAILABLE";
+    }
+    if (current.message === "Connection terminated due to connection timeout" ||
+      current.message === "timeout exceeded when trying to connect") {
+      return "DATABASE_CONNECTION_TIMEOUT";
+    }
+    if (current.message.startsWith("Failed query:")) queryFailed = true;
+    const code: unknown = Reflect.get(current, "code");
+    if (typeof code === "string" && safeErrorCodes.has(code)) return code;
+    current = current.cause;
+  }
+  return queryFailed ? "DATABASE_QUERY_FAILED" : undefined;
+}
+
 function problemResponse(
   status: number,
   title: string,
@@ -110,11 +142,8 @@ app.use("*", async (c, next) => {
         { "Retry-After": String(resetAfter) },
       );
     }
-  } catch (error) {
-    console.error("API rate limiter failed", {
-      requestId,
-      errorName: error instanceof Error ? error.name : "UnknownError",
-    });
+  } catch {
+    console.error("API rate limiter failed", { requestId });
     return problemResponse(
       503,
       "Rate limiting unavailable",
@@ -130,7 +159,7 @@ app.onError((error, c) => {
   const requestId = c.get("requestId");
   console.error("API request failed", {
     requestId,
-    errorName: error instanceof Error ? error.name : "UnknownError",
+    diagnostic: safeErrorDiagnostic(error),
   });
   return problemResponse(
     500,
@@ -221,9 +250,9 @@ app.openapi(realtimeTokenRoute, async (c) => {
 app.doc("/v1/openapi.json", {
   openapi: "3.1.0",
   info: {
-    title: "Knabjam API",
+    title: "Nabjam API",
     version: "1.0.0",
-    description: "The versioned API used by Knabjam clients and integrations.",
+    description: "The versioned API used by Nabjam clients and integrations.",
   },
   servers: [{ url: "/api" }],
 });

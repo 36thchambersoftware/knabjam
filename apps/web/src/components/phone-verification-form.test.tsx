@@ -26,6 +26,7 @@ describe("phone verification", () => {
     });
     const html = renderToStaticMarkup(createElement(PhoneVerificationForm));
     expect(html).toContain("already verified");
+    expect(html).toContain("Continue to Nabjam");
     expect(html).toContain('href="/"');
     expect(html).not.toContain("Text me a code");
   });

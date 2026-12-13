@@ -13,6 +13,10 @@ export async function POST(request: Request) {
 
   try {
     const env = getOutboxEnv();
+    if (new URL(request.url).href !== new URL(env.QSTASH_OUTBOX_URL).href) {
+      return new Response("Unauthorized", { status: 401 });
+    }
+
     const body = await request.text();
     if (Buffer.byteLength(body, "utf8") > 1024) {
       return new Response("Request too large", { status: 413 });
@@ -40,10 +44,8 @@ export async function POST(request: Request) {
       return new Response("Outbox processing incomplete", { status: 503 });
     }
     return new Response(null, { status: 204 });
-  } catch (error) {
-    console.error("Outbox worker unavailable", {
-      errorName: error instanceof Error ? error.name : "UnknownError",
-    });
+  } catch {
+    console.error("Outbox worker unavailable");
     return new Response("Outbox worker unavailable", { status: 503 });
   }
 }

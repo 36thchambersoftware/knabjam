@@ -2,13 +2,25 @@ import { randomUUID } from "node:crypto";
 import { Pool } from "pg";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
-import { enqueueOutboxEvent } from "../src/outbox";
+import { appendAuditEntry, enqueueOutboxEvent } from "../src/outbox";
 import { processOutbox } from "../src/outbox-delivery";
+import { publishFeatureFlag } from "../src/feature-flags";
 
 let pool: Pool;
+let rolePool: Pool | undefined;
+let workerRole: "knabjam_runtime" | "knabjam_app" | null = null;
 
 vi.mock("../src/client", () => ({
-  getPoolClient: () => pool.connect(),
+  getPoolClient: async () => {
+    const client = await (workerRole ? rolePool! : pool).connect();
+    try {
+      if (workerRole) await client.query(`SET ROLE ${workerRole}`);
+      return client;
+    } catch (error) {
+      client.release();
+      throw error;
+    }
+  },
 }));
 
 import { executeIdempotent, IdempotencyConflictError } from "../src/idempotency";
@@ -35,6 +47,7 @@ describe.skipIf(!databaseUrl)("Postgres foundations", () => {
     try {
       await pool.query("DELETE FROM idempotency_records WHERE principal_id = $1", [principalId]);
     } finally {
+      await rolePool?.end();
       await pool.end();
     }
   });
@@ -153,19 +166,35 @@ describe.skipIf(!databaseUrl)("Postgres foundations", () => {
       enabled: boolean;
       forced: boolean;
       policies: string;
+      clientPolicies: string;
     }>(
       `SELECT c.relname AS name, c.relrowsecurity AS enabled,
               c.relforcerowsecurity AS forced,
               (SELECT count(*) FROM pg_policies p
-               WHERE p.schemaname = 'public' AND p.tablename = c.relname) AS policies
+               WHERE p.schemaname = 'public' AND p.tablename = c.relname
+                 AND p.roles @> ARRAY['knabjam_runtime']::name[]) AS policies,
+              (SELECT count(*) FROM pg_policies p
+               WHERE p.schemaname = 'public' AND p.tablename = c.relname
+                 AND p.roles && ARRAY['anon', 'authenticated']::name[]) AS "clientPolicies"
        FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
        WHERE n.nspname = 'public' AND c.relname = ANY($1::text[])`,
       [tables],
     );
     expect(result.rows).toHaveLength(tables.length);
     for (const table of result.rows) {
-      expect(table).toMatchObject({ enabled: true, forced: true, policies: "0" });
+      expect(table).toMatchObject({ enabled: true, forced: true, clientPolicies: "0" });
+      expect(Number(table.policies)).toBe(tables.includes(table.name) &&
+        !["profiles", "role_assignments"].includes(table.name) ? 1 : 0);
     }
+    const unsafeMemberships = await pool.query<{ count: string }>(
+      `SELECT count(*) AS count
+       FROM pg_auth_members m
+       JOIN pg_roles granted ON granted.oid = m.roleid
+       JOIN pg_roles member ON member.oid = m.member
+       WHERE granted.rolname = 'knabjam_runtime'
+         AND member.rolname IN ('anon', 'authenticated', 'authenticator', 'service_role')`,
+    );
+    expect(unsafeMemberships.rows[0]?.count).toBe("0");
   });
 
   it("assigns distinct Realtime UUIDs without replacing account IDs", async () => {
@@ -187,6 +216,180 @@ describe.skipIf(!databaseUrl)("Postgres foundations", () => {
       await client.query("ROLLBACK");
       client.release();
     }
+  });
+
+  it("supports foundation operations with a non-bypass runtime role and narrowly scoped grants", async () => {
+    const client = await pool.connect();
+    const identity = `phase0-role-${randomUUID()}`;
+    const eventType = `test.${randomUUID()}`;
+    const flag = `test.${randomUUID()}`;
+    try {
+      await client.query("BEGIN");
+      const role = await client.query<{
+        rolcanlogin: boolean;
+        rolsuper: boolean;
+        rolcreatedb: boolean;
+        rolcreaterole: boolean;
+        rolreplication: boolean;
+        rolbypassrls: boolean;
+        rolinherit: boolean;
+      }>(
+        `SELECT rolcanlogin, rolsuper, rolcreatedb, rolcreaterole,
+                rolreplication, rolbypassrls, rolinherit
+         FROM pg_roles WHERE rolname = 'knabjam_runtime'`,
+      );
+      expect(role.rows[0]).toEqual({
+        rolcanlogin: false,
+        rolsuper: false,
+        rolcreatedb: false,
+        rolcreaterole: false,
+        rolreplication: false,
+        rolbypassrls: false,
+        rolinherit: false,
+      });
+      const denied = await client.query<{ profile: boolean; auditDelete: boolean; eventUpdate: boolean }>(
+        `SELECT has_table_privilege('knabjam_runtime', 'public.profiles', 'SELECT') AS profile,
+                has_table_privilege('knabjam_runtime', 'public.audit_log', 'DELETE') AS "auditDelete",
+                has_table_privilege('knabjam_runtime', 'public.outbox_events', 'UPDATE') AS "eventUpdate"`,
+      );
+      expect(denied.rows[0]).toEqual({ profile: false, auditDelete: false, eventUpdate: false });
+      await client.query("GRANT knabjam_runtime TO CURRENT_USER WITH SET TRUE");
+      await client.query("SET LOCAL ROLE knabjam_runtime");
+
+      const user = await client.query<{ realtime_subject: string }>(
+        `INSERT INTO "user" (id, name, email) VALUES ($1, 'Test', $2)
+         RETURNING realtime_subject`,
+        [identity, `${identity}@example.test`],
+      );
+      expect(user.rows[0]?.realtime_subject).toMatch(/^[0-9a-f-]{36}$/);
+      await client.query(
+        `INSERT INTO session (id, token, user_id, expires_at)
+         VALUES ($1, $2, $3, now() + interval '1 hour')`,
+        [identity, identity, identity],
+      );
+      await client.query(
+        `INSERT INTO "rateLimit" (id, key, count, "lastRequest") VALUES ($1, $1, 1, 0)`,
+        [identity],
+      );
+      await client.query(
+        `INSERT INTO idempotency_records
+         (principal_id, key, request_hash, method, path, expires_at)
+         VALUES ($1, $1, 'hash', 'POST', '/test', now() + interval '1 hour')`,
+        [identity],
+      );
+      const eventId = await enqueueOutboxEvent(client, {
+        eventType,
+        aggregateType: "test",
+        aggregateId: identity,
+        idempotencyKey: identity,
+        payload: {},
+      });
+      expect(eventId).toBeTruthy();
+      await client.query(
+        "UPDATE outbox_deliveries SET attempts = attempts + 1 WHERE event_id = $1",
+        [eventId],
+      );
+      await appendAuditEntry(client, {
+        actorUserId: identity,
+        action: "test",
+        resourceType: "test",
+      });
+      expect(await publishFeatureFlag(client, {
+        key: flag,
+        enabled: false,
+        actorUserId: identity,
+        reason: "test",
+      })).toMatchObject({ version: 1 });
+
+      await client.query("SAVEPOINT restricted_operation");
+      await expect(client.query("SELECT * FROM profiles")).rejects.toMatchObject({ code: "42501" });
+      await client.query("ROLLBACK TO SAVEPOINT restricted_operation");
+      await expect(client.query("DELETE FROM audit_log")).rejects.toMatchObject({ code: "42501" });
+      await client.query("ROLLBACK TO SAVEPOINT restricted_operation");
+      await expect(client.query("UPDATE outbox_events SET event_type = 'changed'")).rejects.toMatchObject({ code: "42501" });
+      await client.query("ROLLBACK TO SAVEPOINT restricted_operation");
+    } finally {
+      await client.query("ROLLBACK");
+      client.release();
+    }
+  });
+
+  it("honors inherited runtime grants without granting RLS bypass", async () => {
+    const client = await pool.connect();
+    const memberRole = `knabjam_member_test_${randomUUID().replaceAll("-", "")}`;
+    const identity = `phase0-login-${randomUUID()}`;
+    try {
+      await client.query("BEGIN");
+      await client.query(
+        `CREATE ROLE "${memberRole}"
+         NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS INHERIT`,
+      );
+      await client.query(
+        `GRANT knabjam_runtime TO "${memberRole}" WITH INHERIT TRUE, SET FALSE`,
+      );
+      await client.query(`GRANT "${memberRole}" TO CURRENT_USER WITH SET TRUE`);
+      await client.query(`SET LOCAL ROLE "${memberRole}"`);
+
+      const currentRole = await client.query<{ current_user: string }>(
+        "SELECT current_user",
+      );
+      expect(currentRole.rows[0]?.current_user).toBe(memberRole);
+      const user = await client.query(
+        `INSERT INTO "user" (id, name, email) VALUES ($1, 'Test', $2)
+         RETURNING realtime_subject`,
+        [identity, `${identity}@example.test`],
+      );
+      expect(user.rowCount).toBe(1);
+      await expect(client.query("SELECT * FROM profiles")).rejects.toMatchObject({
+        code: "42501",
+      });
+    } finally {
+      await client.query("ROLLBACK");
+      client.release();
+    }
+  });
+
+  it("provisions a login that inherits only the restricted runtime role", async () => {
+    const result = await pool.query<{
+      canLogin: boolean;
+      superuser: boolean;
+      canCreateDb: boolean;
+      canCreateRole: boolean;
+      replication: boolean;
+      bypassRls: boolean;
+      inherit: boolean;
+      membershipInherit: boolean;
+      membershipSet: boolean;
+      membershipAdmin: boolean;
+      userInsert: boolean;
+      profileSelect: boolean;
+    }>(
+      `SELECT app.rolcanlogin AS "canLogin", app.rolsuper AS "superuser",
+              app.rolcreatedb AS "canCreateDb", app.rolcreaterole AS "canCreateRole",
+              app.rolreplication AS replication, app.rolbypassrls AS "bypassRls",
+              app.rolinherit AS inherit, membership.inherit_option AS "membershipInherit",
+              membership.set_option AS "membershipSet", membership.admin_option AS "membershipAdmin",
+              has_table_privilege(app.oid, 'public.user', 'INSERT') AS "userInsert",
+              has_table_privilege(app.oid, 'public.profiles', 'SELECT') AS "profileSelect"
+       FROM pg_roles app
+       JOIN pg_auth_members membership ON membership.member = app.oid
+       JOIN pg_roles runtime ON runtime.oid = membership.roleid
+       WHERE app.rolname = 'knabjam_app' AND runtime.rolname = 'knabjam_runtime'`,
+    );
+    expect(result.rows).toEqual([{
+      canLogin: true,
+      superuser: false,
+      canCreateDb: false,
+      canCreateRole: false,
+      replication: false,
+      bypassRls: false,
+      inherit: true,
+      membershipInherit: true,
+      membershipSet: false,
+      membershipAdmin: false,
+      userInsert: true,
+      profileSelect: false,
+    }]);
   });
 
   it("delivers a registered event once under concurrent workers", async () => {
@@ -227,6 +430,66 @@ describe.skipIf(!databaseUrl)("Postgres foundations", () => {
       [principalId, eventType],
     );
     expect(effect.rowCount).toBe(1);
+    const delivery = await pool.query(
+      "SELECT status, attempts FROM outbox_deliveries WHERE event_id = $1",
+      [eventId],
+    );
+    expect(delivery.rows).toEqual([{ status: "delivered", attempts: 1 }]);
+  });
+
+  it("runs the outbox worker using the migration-created restricted role", async () => {
+    const eventType = `test.${randomUUID()}`;
+    const client = await pool.connect();
+    let eventId: string | null;
+    try {
+      await client.query("BEGIN");
+      eventId = await enqueueOutboxEvent(client, {
+        eventType,
+        aggregateType: "test",
+        aggregateId: "test",
+        idempotencyKey: `phase0-integration-${randomUUID()}`,
+        payload: {},
+      });
+      await client.query("COMMIT");
+    } finally {
+      client.release();
+    }
+    expect(eventId).toBeTruthy();
+
+    await pool.query("GRANT knabjam_app TO CURRENT_USER WITH INHERIT TRUE, SET TRUE");
+    try {
+      rolePool = new Pool({
+        connectionString: databaseUrl,
+        max: 2,
+      });
+      const roleClient = await rolePool.connect();
+      try {
+        await roleClient.query("SET ROLE knabjam_app");
+        expect((await roleClient.query("SELECT current_user")).rows[0]?.current_user)
+          .toBe("knabjam_app");
+      } finally {
+        roleClient.release();
+      }
+
+      workerRole = "knabjam_app";
+      const outcome = await processOutbox({
+        [eventType]: async (tx) => {
+          await tx.query(
+            `INSERT INTO idempotency_records
+             (principal_id, key, request_hash, method, path, expires_at)
+             VALUES ($1, $2, 'test', 'POST', '/test', now() + interval '1 day')`,
+            [principalId, eventType],
+          );
+        },
+      });
+      expect(outcome).toMatchObject({ delivered: 1, failed: 0 });
+    } finally {
+      workerRole = null;
+      await rolePool?.end();
+      rolePool = undefined;
+      await pool.query("REVOKE knabjam_app FROM CURRENT_USER");
+    }
+
     const delivery = await pool.query(
       "SELECT status, attempts FROM outbox_deliveries WHERE event_id = $1",
       [eventId],
