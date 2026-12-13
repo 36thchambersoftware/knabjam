@@ -76,7 +76,13 @@ relying on environment separation.
 
 After deploying a stable, reachable preview URL, create a QStash schedule that sends a POST to `QSTASH_OUTBOX_URL`; for example, `*/2 * * * *` runs every two minutes. Configure a separate database, signing keys, and schedule per environment. Protecting the preview with Vercel deployment authentication may prevent QStash from reaching it; configure an appropriate secure bypass before testing.
 
-The worker verifies QStash's signature and destination URL. Its handlers must perform database-only effects using the supplied transaction; unknown event types remain pending and cause a 503. No domain handlers are registered yet. Retries and schedules count toward QStash usage; two-minute scheduling alone uses approximately 720 messages per day.
+The worker verifies QStash's signature and requires the incoming request URL to
+match `QSTASH_OUTBOX_URL`; send requests directly to that URL without redirects.
+This check does not replace separate signing keys per environment. Its handlers
+must perform database-only effects using the supplied transaction; unknown event
+types remain pending and cause a 503. No domain handlers are registered yet.
+Retries and schedules count toward QStash usage; two-minute scheduling alone uses
+approximately 720 messages per day.
 
 ### Realtime signing
 

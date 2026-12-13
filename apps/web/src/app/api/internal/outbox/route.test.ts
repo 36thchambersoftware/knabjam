@@ -56,6 +56,18 @@ describe("outbox scheduled endpoint", () => {
     expect(processOutbox).toHaveBeenCalledOnce();
   });
 
+  it("rejects a valid signature delivered to a different URL", async () => {
+    for (const url of ["https://other.example.test/api/internal/outbox", `${endpoint}?extra=1`]) {
+      const response = await POST(new Request(url, {
+        method: "POST",
+        body: "{}",
+        headers: { "upstash-signature": signature("{}") },
+      }));
+      expect(response.status).toBe(401);
+    }
+    expect(processOutbox).not.toHaveBeenCalled();
+  });
+
   it("accepts the next signing key during rotation and rejects a modified body", async () => {
     const rotated = await POST(new Request(endpoint, {
       method: "POST",

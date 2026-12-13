@@ -13,6 +13,10 @@ export async function POST(request: Request) {
 
   try {
     const env = getOutboxEnv();
+    if (new URL(request.url).href !== new URL(env.QSTASH_OUTBOX_URL).href) {
+      return new Response("Unauthorized", { status: 401 });
+    }
+
     const body = await request.text();
     if (Buffer.byteLength(body, "utf8") > 1024) {
       return new Response("Request too large", { status: 413 });
