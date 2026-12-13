@@ -1,5 +1,11 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { app, safeErrorDiagnostic } from "./api";
+
+app.get("/log-redaction-test", () => {
+  const error = new Error("private message");
+  error.name = "private error name";
+  throw error;
+});
 
 describe("versioned API foundation", () => {
   it("reports allowlisted diagnostics without exposing error details", () => {
@@ -42,17 +48,27 @@ describe("versioned API foundation", () => {
   });
 
   it("fails closed when the distributed limiter is not configured", async () => {
-    const response = await app.request("/api/v1/does-not-exist");
-    const body: unknown = await response.json();
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      const response = await app.request("/api/v1/does-not-exist", {
+        headers: { "x-forwarded-for": "192.0.2.1" },
+      });
+      const body: unknown = await response.json();
 
-    expect(response.status).toBe(503);
-    expect(response.headers.get("content-type")).toContain(
-      "application/problem+json",
-    );
-    expect(body).toMatchObject({
-      title: "Rate limiting unavailable",
-      status: 503,
-    });
+      expect(response.status).toBe(503);
+      expect(response.headers.get("content-type")).toContain(
+        "application/problem+json",
+      );
+      expect(body).toMatchObject({
+        title: "Rate limiting unavailable",
+        status: 503,
+      });
+      expect(log).toHaveBeenCalledWith("API rate limiter failed", {
+        requestId: expect.any(String),
+      });
+    } finally {
+      log.mockRestore();
+    }
   });
 
   it("uses problem details for unmatched routes", async () => {
@@ -64,5 +80,19 @@ describe("versioned API foundation", () => {
       "application/problem+json",
     );
     expect(body).toMatchObject({ title: "Not Found", status: 404 });
+  });
+
+  it("does not log untrusted error names on API failures", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      const response = await app.request("/api/log-redaction-test");
+      expect(response.status).toBe(500);
+      expect(log).toHaveBeenCalledWith("API request failed", {
+        requestId: expect.any(String),
+        diagnostic: undefined,
+      });
+    } finally {
+      log.mockRestore();
+    }
   });
 });

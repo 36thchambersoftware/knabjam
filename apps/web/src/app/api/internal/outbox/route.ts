@@ -44,10 +44,8 @@ export async function POST(request: Request) {
       return new Response("Outbox processing incomplete", { status: 503 });
     }
     return new Response(null, { status: 204 });
-  } catch (error) {
-    console.error("Outbox worker unavailable", {
-      errorName: error instanceof Error ? error.name : "UnknownError",
-    });
+  } catch {
+    console.error("Outbox worker unavailable");
     return new Response("Outbox worker unavailable", { status: 503 });
   }
 }

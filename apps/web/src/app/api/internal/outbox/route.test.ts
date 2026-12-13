@@ -96,12 +96,15 @@ describe("outbox scheduled endpoint", () => {
   });
 
   it("does not acknowledge database failures", async () => {
-    processOutbox.mockRejectedValue(new Error("database unavailable"));
-    vi.spyOn(console, "error").mockImplementation(() => {});
+    const error = new Error("private message");
+    error.name = "private error name";
+    processOutbox.mockRejectedValue(error);
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
     const response = await POST(new Request(endpoint, {
       method: "POST",
       headers: { "upstash-signature": signature("") },
     }));
     expect(response.status).toBe(503);
+    expect(log).toHaveBeenCalledWith("Outbox worker unavailable");
   });
 });

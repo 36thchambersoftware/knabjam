@@ -142,11 +142,8 @@ app.use("*", async (c, next) => {
         { "Retry-After": String(resetAfter) },
       );
     }
-  } catch (error) {
-    console.error("API rate limiter failed", {
-      requestId,
-      errorName: error instanceof Error ? error.name : "UnknownError",
-    });
+  } catch {
+    console.error("API rate limiter failed", { requestId });
     return problemResponse(
       503,
       "Rate limiting unavailable",
@@ -162,7 +159,6 @@ app.onError((error, c) => {
   const requestId = c.get("requestId");
   console.error("API request failed", {
     requestId,
-    errorName: error instanceof Error ? error.name : "UnknownError",
     diagnostic: safeErrorDiagnostic(error),
   });
   return problemResponse(

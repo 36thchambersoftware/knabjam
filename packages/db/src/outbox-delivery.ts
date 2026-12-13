@@ -53,7 +53,7 @@ export async function processOutbox(
       await client.query("SAVEPOINT outbox_handler");
       try {
         await handler(client, event);
-      } catch (error) {
+      } catch {
         await client.query("ROLLBACK TO SAVEPOINT outbox_handler");
         await client.query(
           `UPDATE outbox_deliveries
@@ -64,10 +64,7 @@ export async function processOutbox(
           [event.id],
         );
         await client.query("COMMIT");
-        console.error("Outbox handler failed", {
-          eventType: event.eventType,
-          errorName: error instanceof Error ? error.name : "UnknownError",
-        });
+        console.error("Outbox handler failed");
         failed += 1;
         continue;
       }
