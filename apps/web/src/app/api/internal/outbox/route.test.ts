@@ -36,12 +36,16 @@ describe("outbox scheduled endpoint", () => {
   });
 
   it("rejects missing signatures and signatures for a different endpoint", async () => {
+    const log = vi.spyOn(console, "warn").mockImplementation(() => {});
     expect((await POST(new Request(endpoint, { method: "POST" }))).status).toBe(401);
+    expect(log).toHaveBeenLastCalledWith("Outbox request rejected", { reason: "missing_signature" });
     const response = await POST(new Request(endpoint, {
       method: "POST",
       headers: { "upstash-signature": signature("", "https://example.test/other") },
     }));
     expect(response.status).toBe(401);
+    expect(log).toHaveBeenLastCalledWith("Outbox request rejected", { reason: "invalid_signature" });
+    expect(log).toHaveBeenCalledTimes(2);
     expect(processOutbox).not.toHaveBeenCalled();
   });
 
@@ -57,6 +61,7 @@ describe("outbox scheduled endpoint", () => {
   });
 
   it("rejects a valid signature delivered to a different URL", async () => {
+    const log = vi.spyOn(console, "warn").mockImplementation(() => {});
     for (const url of ["https://other.example.test/api/internal/outbox", `${endpoint}?extra=1`]) {
       const response = await POST(new Request(url, {
         method: "POST",
@@ -64,7 +69,9 @@ describe("outbox scheduled endpoint", () => {
         headers: { "upstash-signature": signature("{}") },
       }));
       expect(response.status).toBe(401);
+      expect(log).toHaveBeenLastCalledWith("Outbox request rejected", { reason: "destination_mismatch" });
     }
+    expect(log).toHaveBeenCalledTimes(2);
     expect(processOutbox).not.toHaveBeenCalled();
   });
 

@@ -7,14 +7,19 @@ export const runtime = "nodejs";
 // TODO(phase-1): Register transactional consumers when domain events exist.
 const handlers: OutboxHandlers = {};
 
+function unauthorized(reason: "missing_signature" | "destination_mismatch" | "invalid_signature") {
+  console.warn("Outbox request rejected", { reason });
+  return new Response("Unauthorized", { status: 401 });
+}
+
 export async function POST(request: Request) {
   const signature = request.headers.get("upstash-signature");
-  if (!signature) return new Response("Unauthorized", { status: 401 });
+  if (!signature) return unauthorized("missing_signature");
 
   try {
     const env = getOutboxEnv();
     if (new URL(request.url).href !== new URL(env.QSTASH_OUTBOX_URL).href) {
-      return new Response("Unauthorized", { status: 401 });
+      return unauthorized("destination_mismatch");
     }
 
     const body = await request.text();
@@ -30,7 +35,7 @@ export async function POST(request: Request) {
       await receiver.verify({ signature, body, url: env.QSTASH_OUTBOX_URL });
     } catch (error) {
       if (error instanceof SignatureError) {
-        return new Response("Unauthorized", { status: 401 });
+        return unauthorized("invalid_signature");
       }
       throw error;
     }
