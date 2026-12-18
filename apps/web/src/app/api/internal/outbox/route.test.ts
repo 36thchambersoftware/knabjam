@@ -44,8 +44,9 @@ describe("outbox scheduled endpoint", () => {
       headers: { "upstash-signature": signature("", "https://example.test/other") },
     }));
     expect(response.status).toBe(401);
+    expect(log).toHaveBeenCalledWith("Outbox signature verification failed", { category: "signed_url_mismatch" });
     expect(log).toHaveBeenLastCalledWith("Outbox request rejected", { reason: "invalid_signature" });
-    expect(log).toHaveBeenCalledTimes(2);
+    expect(log).toHaveBeenCalledTimes(3);
     expect(processOutbox).not.toHaveBeenCalled();
   });
 
@@ -76,6 +77,7 @@ describe("outbox scheduled endpoint", () => {
   });
 
   it("accepts the next signing key during rotation and rejects a modified body", async () => {
+    const log = vi.spyOn(console, "warn").mockImplementation(() => {});
     const rotated = await POST(new Request(endpoint, {
       method: "POST",
       body: "{}",
@@ -89,6 +91,20 @@ describe("outbox scheduled endpoint", () => {
       headers: { "upstash-signature": signature("{}") },
     }));
     expect(modified.status).toBe(401);
+    expect(log).toHaveBeenCalledWith("Outbox signature verification failed", { category: "body_mismatch" });
+    expect(processOutbox).not.toHaveBeenCalled();
+  });
+
+  it("reports a fixed category for signatures from an unexpected key", async () => {
+    const log = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const response = await POST(new Request(endpoint, {
+      method: "POST",
+      headers: { "upstash-signature": signature("", endpoint, "incorrect-key") },
+    }));
+    expect(response.status).toBe(401);
+    expect(log).toHaveBeenCalledWith("Outbox signature verification failed", { category: "signature_or_claim_failure" });
+    expect(log).toHaveBeenLastCalledWith("Outbox request rejected", { reason: "invalid_signature" });
+    expect(log).toHaveBeenCalledTimes(2);
     expect(processOutbox).not.toHaveBeenCalled();
   });
 
