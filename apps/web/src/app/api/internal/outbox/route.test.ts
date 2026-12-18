@@ -44,7 +44,7 @@ describe("outbox scheduled endpoint", () => {
       headers: { "upstash-signature": signature("", "https://example.test/other") },
     }));
     expect(response.status).toBe(401);
-    expect(log).toHaveBeenCalledWith("Outbox signature verification failed", { category: "signed_url_mismatch" });
+    expect(log).toHaveBeenCalledWith("Outbox signature verification failed", { category: "signed_url_mismatch", difference: "path" });
     expect(log).toHaveBeenLastCalledWith("Outbox request rejected", { reason: "invalid_signature" });
     expect(log).toHaveBeenCalledTimes(3);
     expect(processOutbox).not.toHaveBeenCalled();
@@ -105,6 +105,30 @@ describe("outbox scheduled endpoint", () => {
     expect(log).toHaveBeenCalledWith("Outbox signature verification failed", { category: "signature_or_claim_failure" });
     expect(log).toHaveBeenLastCalledWith("Outbox request rejected", { reason: "invalid_signature" });
     expect(log).toHaveBeenCalledTimes(2);
+    expect(processOutbox).not.toHaveBeenCalled();
+  });
+
+  it("reports only the component that differs in a signed URL", async () => {
+    const log = vi.spyOn(console, "warn").mockImplementation(() => {});
+    for (const [subject, difference] of [
+      ["https://other.example.test/api/internal/outbox", "host"],
+      [`${endpoint}?private=value`, "query"],
+      ["https://EXAMPLE.test/api/internal/outbox", "formatting"],
+      ["not-a-url", "non_url"],
+    ]) {
+      log.mockClear();
+      const response = await POST(new Request(endpoint, {
+        method: "POST",
+        headers: { "upstash-signature": signature("", subject) },
+      }));
+      expect(response.status).toBe(401);
+      expect(log).toHaveBeenNthCalledWith(1, "Outbox signature verification failed", {
+        category: "signed_url_mismatch",
+        difference,
+      });
+      expect(log).toHaveBeenNthCalledWith(2, "Outbox request rejected", { reason: "invalid_signature" });
+      expect(log).toHaveBeenCalledTimes(2);
+    }
     expect(processOutbox).not.toHaveBeenCalled();
   });
 
