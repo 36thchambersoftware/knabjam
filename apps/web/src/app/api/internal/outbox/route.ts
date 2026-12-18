@@ -18,6 +18,26 @@ function signatureFailure(error: SignatureError) {
   return "signature_or_claim_failure";
 }
 
+function signedUrlDifference(error: SignatureError, expected: string) {
+  const prefix = "invalid subject: ";
+  const suffix = `, want: ${expected}`;
+  if (!error.message.startsWith(prefix) || !error.message.endsWith(suffix)) return "unavailable";
+  const subject = error.message.slice(prefix.length, -suffix.length);
+  let actualUrl: URL;
+  try {
+    actualUrl = new URL(subject);
+  } catch {
+    return "non_url";
+  }
+  const expectedUrl = new URL(expected);
+  if (actualUrl.protocol !== expectedUrl.protocol) return "protocol";
+  if (actualUrl.host !== expectedUrl.host) return "host";
+  if (actualUrl.pathname !== expectedUrl.pathname) return "path";
+  if (actualUrl.search !== expectedUrl.search) return "query";
+  if (actualUrl.hash !== expectedUrl.hash) return "fragment";
+  return actualUrl.href === expectedUrl.href ? "formatting" : "other";
+}
+
 export async function POST(request: Request) {
   const signature = request.headers.get("upstash-signature");
   if (!signature) return unauthorized("missing_signature");
@@ -41,7 +61,11 @@ export async function POST(request: Request) {
       await receiver.verify({ signature, body, url: env.QSTASH_OUTBOX_URL });
     } catch (error) {
       if (error instanceof SignatureError) {
-        console.warn("Outbox signature verification failed", { category: signatureFailure(error) });
+        const category = signatureFailure(error);
+        console.warn("Outbox signature verification failed", {
+          category,
+          ...(category === "signed_url_mismatch" && { difference: signedUrlDifference(error, env.QSTASH_OUTBOX_URL) }),
+        });
         return unauthorized("invalid_signature");
       }
       throw error;
