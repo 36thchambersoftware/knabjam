@@ -57,6 +57,12 @@ been verified. For password changes, follow the
 - **QStash:** copy the current and next signing keys into `QSTASH_CURRENT_SIGNING_KEY` and `QSTASH_NEXT_SIGNING_KEY`. Set `QSTASH_OUTBOX_URL` to the exact public HTTPS URL ending in `/api/internal/outbox`. `QSTASH_TOKEN` is needed for API-managed schedules, not for verifying deliveries.
 - **Vercel:** connect the GitHub repository to a Pro team/project and add the environment values in project settings to enable previews.
 
+Preview uses its own Twilio subaccount and Verify service, Redis database, and
+QStash team. Use the Preview subaccount's own SID and auth token with its
+service SID. A separate domain-restricted Production Resend key has been
+configured and tested independently, but the running Production deployment
+has not been switched to it.
+
 Never put provider credentials in GitHub workflow files. Add them only in local ignored env files or provider secret stores.
 For Preview, `auth.nabjam.app` is verified in Resend and the operator confirmed
 that sign-in emails display `Nabjam` as the sender. See [Resend's Namecheap DNS guide](https://resend.com/docs/guides/dns/namecheap)
@@ -69,15 +75,20 @@ For a custom Preview domain, set `PREVIEW_AUTH_ORIGIN` to its exact HTTPS origin
 that origin in Preview only, alongside the deployment and branch URLs. Scope the
 variable to the intended Preview branch if other Preview deployments should not
 trust that origin. `preview.nabjam.app` is public and tracks the `preview` branch.
-Preview is being moved from the standalone `knabjam-preview` project to a
-branch of `knabjam`; the cutover is not yet verified. The Production database
-mapping and QStash signing-key isolation remain unverified; confirm them before
-relying on environment separation.
+Preview uses a branch of `knabjam`, but recovery and the Production database
+mapping remain unverified. The `preview` branch uses a separate US QStash team.
+Older deployments were removed, but a restored deployment could retain shared
+credentials; review its configuration before restoring it.
 
-After deploying a stable, reachable preview URL, create a QStash schedule that sends a POST to `QSTASH_OUTBOX_URL`; for example, `*/2 * * * *` runs every two minutes. Configure a separate database, signing keys, and schedule per environment. Protecting the preview with Vercel deployment authentication may prevent QStash from reaching it; configure an appropriate secure bypass before testing.
+After deploying a stable, reachable preview URL, create a QStash schedule that sends a POST to `QSTASH_OUTBOX_URL`; for example, `*/2 * * * *` runs every two minutes. Configure a separate database, QStash team, signing keys, and schedule per environment, and select the US region. Do not include sensitive data in scheduler payloads or headers. The Preview team's two-minute schedule is enabled; monitor usage and failures. Protecting the preview with Vercel deployment authentication may prevent QStash from reaching it; configure an appropriate secure bypass before testing.
 
 The worker verifies QStash's signature and requires the incoming request URL to
 match `QSTASH_OUTBOX_URL`; send requests directly to that URL without redirects.
+For HTTP 401 failures, the worker logs only a fixed rejection reason:
+`missing_signature`, `destination_mismatch`, or `invalid_signature`. Check that
+reason in Vercel runtime logs without sharing headers, signatures, or secrets.
+For signature failures, a second fixed category distinguishes signed URL or body
+mismatches from other signature or claim failures; it never includes raw errors.
 This check does not replace separate signing keys per environment. Its handlers
 must perform database-only effects using the supplied transaction; unknown event
 types remain pending and cause a 503. No domain handlers are registered yet.
@@ -170,12 +181,12 @@ pnpm supabase migration list --remote
 
 The last two commands target the linked hosted project; do not run them against a production database without a separate migration and backup plan. Never use a database reset to deploy migrations.
 
-An earlier test deployment used Vercel's **Production** environment with a Supabase test project; the current Production database mapping has not been verified. Preview has separately exercised email and phone sign-in and signed QStash delivery. Neither deployment is production-ready. Live payments and mainnet remain disabled. See `docs/SECURITY.md` before exposing the app to real users.
+An earlier test deployment used Vercel's **Production** environment with a Supabase test project. The operator reported Production email sign-in increased the intended main database's session count; the deployed database role remains independently unverified. Preview has separately exercised email and phone sign-in and signed QStash delivery. Neither deployment is production-ready. Live payments and mainnet remain disabled. See `docs/SECURITY.md` before exposing the app to real users.
 
 ### Production rollout checklist
 
-This is a checklist for a future, separately approved rollout, not evidence that
-Production has been configured. Record results in `docs/STATUS.md` without
+This is a checklist for Production configuration and verification. Record
+results in `docs/STATUS.md` without
 recording credentials, session tokens, contact details, or connection URLs.
 Complete the outstanding Phase 0 checks before treating Production as ready.
 

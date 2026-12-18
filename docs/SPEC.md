@@ -261,7 +261,7 @@ Duplicate **crafting** (burn N duplicates for a reward pack or higher-tier roll,
 - Threat model in `docs/SECURITY.md` (OWASP ASVS and API Top 10).
 - Zod validation at every boundary, CSP, CSRF protection, secure cookies, secrets only in environment variables, dependency and secret scanning, least-privilege DB roles, encrypted tokens, backups with tested restore.
 - Uploads: verify real file type, size and dimension limits, re-encode, malware scan, no raw SVG, moderation scan and manual review for new artists. Artists attest they own the rights; provide takedown and counter-notice flow.
-- Privacy: collect the minimum, export and delete account, cookie consent, no phone numbers in logs.
+- Privacy: collect the minimum, export and delete account, cookie consent, no phone numbers in application logs. Necessary provider-operated delivery records may include phone numbers.
 - **Paid random packs with tradable items can be regulated as gambling or loot boxes.** Build a regional rules engine controlling, per country and age: paid packs, paid luck bonus, resale, crypto, streaks. Defaults: paid features 18+ only; paid packs off in Belgium, the Netherlands and Brazil until legal review (Brazil also needs real age assurance); published odds everywhere; a user switch to disable paid packs and streak mechanics (both in the EU's proposed Digital Fairness Act); spending limits and self-exclusion.
 - Sanctions screening for payouts and wallets; tax reporting through the payment provider.
 - Ship placeholder Terms, Privacy, Refund, Creator Agreement and Content Policy pages clearly marked "needs legal review". Never describe cards as investments.

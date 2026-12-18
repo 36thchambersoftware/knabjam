@@ -25,11 +25,11 @@ checklists; the controls below do not claim compliance.
 | Spoofed client IP or limiter outage | Versioned and auth routes fail closed when a valid IP or distributed limiter is unavailable. Three Preview token requests with no forwarded IP and two spoofed IPs shared a rate-limit bucket. Invalid phone OTP requests with varied spoofed headers yielded three HTTP 400 responses followed by HTTP 429. Six sequential invalid email OTP requests yielded five HTTP 400 responses and one 429; eight concurrent invalid phone OTP requests yielded three HTTP 400 responses and five 429s. These later 429s included Better Auth's `X-Retry-After` header. No contact details were supplied or messages sent. | Verify other auth routes, concurrency cases, and deployed proxy behavior beyond these checks. Do not expose the app directly behind an untrusted proxy. |
 | Unauthorized database access | Application tables enable and force RLS without end-user policies. The hosted test project has the non-login, non-bypass `knabjam_runtime` group and `knabjam_app` login role with explicit grants and role-scoped policies. A read-only audit through the shared transaction pooler verified role attributes, membership, effective grants, PUBLIC table ACLs, ownership and policies for the 13 application tables. Local isolated Postgres tests exercise foundation writes and the outbox worker under the restricted role. | An earlier test deployment used administrative `postgres`; the current Production mapping is unverified. Verify the remaining restricted-role application flows, additional client access paths and deployed auth and worker flows before switching any runtime connection. Never expose a privileged database credential to clients. |
 | Duplicate mutations or lost events | Idempotency and event enqueue helpers operate in the caller's transaction; the outbox worker locks deliveries and atomically commits database-only handlers. Local tests cover replay, rollback, concurrency, retries, and immutable events. Hosted tests exercised idempotency and concurrent outbox processing through the restricted role. A signed delivery to Preview configured with the restricted connection returned HTTP 204. | Implement real event consumers and idempotent external delivery before enabling those features. |
-| Sensitive data leakage | Environment files are ignored; Twilio diagnostics log numeric status and error codes, not phone numbers or codes. Better Auth's logger emits severity and allowlisted diagnostic categories, not raw messages or error arguments that may contain query parameters. | Audit deployed provider and framework logs for contact details and credentials; configure retention and access controls. Safe categories reduce diagnostic detail and do not control other logging systems. |
-| Malicious or unauthorized job calls | The QStash callback verifies the signature, body and configured destination; the deployed endpoint rejected an unsigned request and a scheduled delivery returned HTTP 204. Database row locks prevent duplicate transactional handling. | Verify signing-key isolation and rotation; external side effects need their own idempotency controls. |
-| Unsafe Realtime access | The API issues non-cacheable, short-lived ES256 tokens using a stable UUID mapping. Preview has public Realtime disabled and a separate signing key; hosted tests verified own-topic broadcast and Presence, denial of another user's topic and a public topic, and no user or session rows through the Data API. Preview has no Storage buckets or policies on its buckets and objects tables; RLS is enabled and neither API role bypasses it or inherits table ownership. The `pg_graphql` extension is disabled. | A subsequent live Storage and GraphQL check was inconclusive because its authentication check failed. Investigate that failure and verify other exposed Supabase APIs, environment isolation, and separate keys and private-channel authorization per environment before enabling features. Plan key rotation and revocation; tokens remain valid until expiry after sign-out. |
-| Browser injection and cross-site attacks | Better Auth has origin checks; inputs at existing boundaries use Zod. A nonce-based CSP is added by Next.js Proxy, with nonces on production scripts/styles and development-only eval and inline-style allowances. The app also sets `nosniff`, frame denial, and a referrer policy. | Verify CSP behavior and headers on a deployed Preview, review third-party scripts, and complete deployed CSRF/origin checks. Nonce CSP requires dynamic rendering and reduces static/CDN caching. |
-| Compromised dependencies or credentials | Dependencies are pinned, local secret files are ignored, and the operator enabled GitHub Dependabot alerts, secret scanning, and push protection. | Review dependency alerts on the scanned branch, verify deployed-branch coverage, restrict provider access, rotate credentials, and configure alerting. |
+| Sensitive data leakage | Environment files are ignored; Twilio diagnostics log numeric status and error codes, not phone numbers or codes. Better Auth's logger emits severity and allowlisted diagnostic categories, not raw messages or error arguments that may contain query parameters. The operator inspected limited Preview log samples without finding sensitive data. | Verify deployed failure-logging paths and confirm Twilio Verify retention and deletion. Safe categories and limited samples do not control or establish the contents of all provider logs. |
+| Malicious or unauthorized job calls | The QStash callback verifies the signature, body and configured destination. The operator reported that the `preview` branch accepted a new Preview-team signed delivery with HTTP 204 and rejected an original-team signed delivery with HTTP 401. Old Preview deployments were removed after approval. Database row locks prevent duplicate transactional handling. | Restored deployments may retain shared credentials; verify Production isolation and key rotation, and implement idempotency for external side effects. |
+| Unsafe Realtime access | The API issues non-cacheable, short-lived ES256 tokens using a stable UUID mapping. Preview has public Realtime disabled and a separate signing key; hosted tests verified own-topic broadcast and Presence, denial of another user's topic and a public topic, and denial for the tested Data API and Storage requests. The `pg_graphql` extension is not installed. | Other service paths and Production authorization remain unverified. Verify Production isolation, key and private-channel authorization before enabling features. The documented rotation and revocation plan has not been rehearsed; tokens remain valid until expiry after sign-out. |
+| Browser injection and cross-site attacks | Better Auth has origin checks; inputs at existing boundaries use Zod. Preview checks verified nonce CSP headers and rejection of authenticated cross-origin sign-out and empty phone OTP requests with same-origin controls. The app also sets `nosniff`, frame denial, and a referrer policy. | Retest affected browser flows when they change. These checks do not cover every CSRF scenario. Nonce CSP requires dynamic rendering and reduces static/CDN caching. |
+| Compromised dependencies or credentials | Dependencies are pinned, local secret files are ignored, and the operator enabled GitHub Dependabot alerts, secret scanning, and push protection. Reviewed dependency fixes are on Preview. | Recheck default-branch alerts after an approved rollout of those fixes, address applicable remaining alerts, and monitor future alerts. |
 | Data loss | Local migrations are versioned. After upgrading Supabase, the operator reported available backups for Preview and the intended Production project. | Verify retention and independently test recovery; the Vercel Production database mapping remains unverified. Migrations alone are not data backups. |
 
 ## Deployment gate
@@ -38,6 +38,13 @@ Preview and production are not approved merely because local checks pass. Verify
 the hosted database role and RLS, proxy/IP configuration, provider permissions,
 secret isolation, TLS, logging, backups, and the remaining controls above.
 Live payments and mainnet remain disabled by default.
+
+On 2026-12-13, anonymous Preview homepage and health requests redirected to
+Vercel SSO. After the operator re-added the domain exception, both returned
+HTTP 200 and an unsigned outbox POST returned HTTP 401. The operator reported
+repeatedly re-adding the exception, and later confirmed it was still listed
+and Preview worked in a private browser. The earlier redirect remains
+unexplained; an exception being removed was not established.
 
 On public Preview, HTTP redirected to HTTPS and responses included HSTS and the
 configured browser security headers. After the operator disabled Vercel's
@@ -57,6 +64,25 @@ Better Auth session cookie and returned HTTP 403; the session remained usable.
 The same-origin POST returned HTTP 405, so it was not a successful-method
 control. Other authenticated Origin and CSRF checks remain open; CORS is not
 authorization.
+
+After the Preview branch cutover, a browser POST to sign out from a locally
+fulfilled same-site, cross-origin page carried an untrusted Origin and a cookie
+and returned HTTP 403; the session remained active. A same-origin sign-out
+returned HTTP 200 and ended the session. This is a control for that flow, not a
+complete CSRF audit.
+
+With a signed-in Preview session, an empty JSON phone OTP request from a locally
+fulfilled same-site, cross-origin page carried an untrusted Origin and a cookie
+and returned HTTP 403; the session remained active. A same-origin empty JSON
+request returned HTTP 400. Neither request included a phone number. This covers
+the malformed request only, not successful OTP delivery or all CSRF scenarios.
+
+The locally fulfilled test page produced an apparent preflight allow-origin
+header that did not match direct OPTIONS requests. A later test using a real
+loopback page reproduced matching browser and direct preflight responses
+without that header; fulfilling the same page through Playwright routing
+reproduced the apparent allow-origin header. Treat that preflight header as a
+test-interception artifact, not evidence of the application's CORS policy.
 
 Supabase database backups do not include Storage objects, and daily backups omit
 custom role passwords. Include object recovery and restricted-login credential
@@ -83,12 +109,43 @@ it or inherits ownership, and no policies were present when checked. Table
 grants do not by themselves establish effective row access, and this catalog
 inventory does not verify Storage API service behavior or writes.
 
-The spec says not to log phone numbers. [Twilio documents Verify logs](https://www.twilio.com/docs/verify/viewing-logs-with-twilio-console)
-that can be searched by destination phone number. Verify the project's actual
-visibility, retention, access, and Verify-specific redaction options before
-claiming the requirement is met; Programmable Messaging redaction must not be
-assumed to cover Verify. The [Verification API reference](https://www.twilio.com/docs/verify/api/verification)
+On the new `knabjam` Preview branch, a signed-in private Realtime channel
+passed Broadcast and Presence checks; another user's channel and a public
+channel were denied. Anonymous and signed-in Data API requests for `user` and
+`session` returned `42501`, while an altered token returned `PGRST301`.
+Both API roles lack the checked data privileges on all 13 public tables, which
+force RLS. A signed-in Storage bucket-creation attempt returned `AccessDenied`
+and left no test bucket. A signed-in upload to a private temporary bucket also
+returned `AccessDenied` and left no object record; the bucket was removed.
+Other Storage operations and roles remain untested. `pg_graphql` is not
+installed on this branch. See [STATUS.md](STATUS.md) for the scope of these
+checks and remaining gates.
+
+The spec prohibits phone numbers in application logs but permits necessary
+provider-operated delivery records. [Twilio documents Verify logs](https://www.twilio.com/docs/verify/viewing-logs-with-twilio-console)
+that can be searched by destination phone number. Programmable Messaging
+redaction must not be assumed to cover Verify. The
+[Verification API reference](https://www.twilio.com/docs/verify/api/verification)
 labels the destination field `PII MTL: 30 days`; that field label alone does not
-establish the retention or redaction behavior of Verify logs. Twilio's [general
-retention guidance](https://help.twilio.com/articles/4410585868443) describes
-MTL as a minimum time to live, not an automatic deletion deadline.
+establish the retention behavior of Verify logs. Twilio's [general retention
+guidance](https://help.twilio.com/articles/4410585868443) describes MTL as a
+minimum time to live, not an automatic deletion deadline.
+
+## Provider retention notes
+
+These are published retention periods for specific provider records, not
+verified deletion deadlines for all copies. They are inputs to a future privacy
+notice, not a privacy policy or legal advice. Recheck plans, settings, and
+provider documentation before publishing the notice.
+
+| Provider and records | Published retention | Scope and limitations |
+| --- | --- | --- |
+| Vercel runtime logs | [One hour on Hobby](https://vercel.com/docs/logs/runtime#limits). | The operator reported Hobby with Observability Plus disabled. Build logs, other services, and external exports may differ. |
+| Supabase API and database logs | [Seven days on Pro](https://supabase.com/docs/guides/observability/logs). | The organization was reported upgraded; verify the applicable project's plan and any exports. This is not database backup or Storage retention. |
+| Resend email data and logs | [30 days on Free, Pro, and Scale](https://resend.com/pricing). | Enterprise retention is flexible. This does not establish the retention of all copies or external exports. |
+| Preview QStash logs | [Three days on Free](https://upstash.com/pricing/qstash). | The operator reported that the Preview team uses the Free US region. Other plans and regions may differ. |
+| Twilio Verify records | Actual retention and deletion timing are unconfirmed. | The `PII MTL: 30 days` field label is not a deletion deadline; confirm Verify-specific retention and deletion with Twilio before finalizing disclosures. |
+
+The operator reported being the only user; no additional team-member access
+review is needed on that basis. Provider-internal access and retention of
+backups or exported copies are separate matters and have not been assessed.
