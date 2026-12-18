@@ -26,10 +26,31 @@ const safeErrorCodes = new Set([
   "SELF_SIGNED_CERT_IN_CHAIN", "UNABLE_TO_GET_ISSUER_CERT_LOCALLY", "UNABLE_TO_VERIFY_LEAF_SIGNATURE",
 ]);
 
+const safeConfigFields = new Set([
+  "APP_URL", "DATABASE_URL", "NODE_ENV", "PREVIEW_AUTH_ORIGIN", "BETTER_AUTH_SECRET",
+  "EMAIL_FROM", "RESEND_API_KEY", "TWILIO_ACCOUNT_SID", "TWILIO_AUTH_TOKEN",
+  "TWILIO_VERIFY_SERVICE_SID",
+]);
+
 export function safeErrorDiagnostic(error: unknown): string | undefined {
   let current = error;
   let queryFailed = false;
   for (let depth = 0; depth < 4 && current instanceof Error; depth++) {
+    if (current instanceof z.ZodError) {
+      const field = current.issues[0]?.path[0];
+      return typeof field === "string" && safeConfigFields.has(field)
+        ? `CONFIG_INVALID_${field}`
+        : "CONFIG_VALIDATION_FAILED";
+    }
+    if (current.message === "Invalid Vercel Preview hostname.") {
+      return "PREVIEW_HOST_INVALID";
+    }
+    if (current.message === "VERCEL_URL is required for Preview authentication.") {
+      return "PREVIEW_HOST_MISSING";
+    }
+    if (current.message === "DATABASE_URL must not contain SSL parameters when DATABASE_CA_CERT is set.") {
+      return "DATABASE_TLS_CONFIG_CONFLICT";
+    }
     if (
       current.message.startsWith('Host "') &&
       current.message.includes('" is not in the allowed hosts list.')
