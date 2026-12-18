@@ -12,6 +12,12 @@ function unauthorized(reason: "missing_signature" | "destination_mismatch" | "in
   return new Response("Unauthorized", { status: 401 });
 }
 
+function signatureFailure(error: SignatureError) {
+  if (error.message.startsWith("invalid subject: ")) return "signed_url_mismatch";
+  if (error.message.startsWith("body hash does not match, ")) return "body_mismatch";
+  return "signature_or_claim_failure";
+}
+
 export async function POST(request: Request) {
   const signature = request.headers.get("upstash-signature");
   if (!signature) return unauthorized("missing_signature");
@@ -35,6 +41,7 @@ export async function POST(request: Request) {
       await receiver.verify({ signature, body, url: env.QSTASH_OUTBOX_URL });
     } catch (error) {
       if (error instanceof SignatureError) {
+        console.warn("Outbox signature verification failed", { category: signatureFailure(error) });
         return unauthorized("invalid_signature");
       }
       throw error;
