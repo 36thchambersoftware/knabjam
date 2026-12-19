@@ -1,17 +1,16 @@
 # ADR 0002: Restricted database runtime role
 
-- Status: restricted-login migration applied locally and to the hosted test project; hosted application-flow verification and runtime switch pending
+- Status: restricted login configured for Preview and Production; recovery testing remains open
 - Date: 2026-12-09
 
 ## Context
 
 An earlier public test deployment connected to a hosted test database as the
-administrative `postgres` role. The current Production database mapping and
-role are unverified. The `postgres` role bypasses RLS and has privileges well
-beyond those needed by the application. Client-facing `anon` and
+administrative `postgres` role. The `postgres` role bypasses RLS and has
+privileges well beyond those needed by the application. Client-facing `anon` and
 `authenticated` roles must remain denied by default.
 
-## Proposed direction
+## Decision
 
 Use a dedicated server-only runtime login with no superuser, role creation,
 database creation, replication, or RLS-bypass privileges. Keep schema
@@ -60,6 +59,12 @@ connection for Vercel Preview, the operator verified existing-user sign-in and
 new-user email and phone verification on a redeployed Preview. A subsequent
 signed QStash delivery to the public custom Preview domain returned HTTP 204;
 the temporary schedule was stopped. An unsigned request returned HTTP 401.
+The operator later confirmed configuring Production with `knabjam_app` and
+reported successful sign-in and signed QStash delivery. Both hosted
+environments also received the API-role grant-revocation migration; catalog
+checks confirmed the checked grants were removed while runtime access was
+preserved. The running Production connection's role was not independently
+observed. See [STATUS.md](../STATUS.md) for the detailed evidence and scope.
 
 Before switching any deployed app connection, verify its current target and
 role, client access paths beyond the audited tables, and that migrations use a

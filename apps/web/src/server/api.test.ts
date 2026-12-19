@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { z } from "zod";
 import { app, safeErrorDiagnostic } from "./api";
 
 app.get("/log-redaction-test", () => {
@@ -21,6 +22,21 @@ describe("versioned API foundation", () => {
       .toBe("SELF_SIGNED_CERT_IN_CHAIN");
     expect(safeErrorDiagnostic(new Error("Failed query: private parameters")))
       .toBe("DATABASE_QUERY_FAILED");
+    const configResult = z.object({ TWILIO_ACCOUNT_SID: z.string().regex(/^AC/) })
+      .safeParse({ TWILIO_ACCOUNT_SID: "private value" });
+    expect(configResult.success).toBe(false);
+    if (!configResult.success) {
+      expect(safeErrorDiagnostic(configResult.error)).toBe("CONFIG_INVALID_TWILIO_ACCOUNT_SID");
+    }
+    const otherResult = z.object({ private_field: z.string() }).safeParse({});
+    expect(otherResult.success).toBe(false);
+    if (!otherResult.success) {
+      expect(safeErrorDiagnostic(otherResult.error)).toBe("CONFIG_VALIDATION_FAILED");
+    }
+    expect(safeErrorDiagnostic(new Error("Invalid Vercel Preview hostname.")))
+      .toBe("PREVIEW_HOST_INVALID");
+    expect(safeErrorDiagnostic(new Error("DATABASE_URL must not contain SSL parameters when DATABASE_CA_CERT is set.")))
+      .toBe("DATABASE_TLS_CONFIG_CONFLICT");
     expect(safeErrorDiagnostic(new Error("private connection details"))).toBeUndefined();
   });
 
