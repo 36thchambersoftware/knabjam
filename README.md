@@ -191,12 +191,13 @@ results in `docs/STATUS.md` without
 recording credentials, session tokens, contact details, or connection URLs.
 Complete the outstanding Phase 0 checks before treating Production as ready.
 
-1. **Identify and isolate environments.** Privately verify which Supabase
-   project the Vercel Production `DATABASE_URL` actually reaches; project
+1. **Identify and isolate environments.** For a new environment or connection
+   change, privately verify the Supabase project and restricted login; project
    names alone are not proof. Confirm Preview and Production databases and
    provider credentials are appropriately isolated, including QStash signing
-   keys. If a hidden secret cannot be verified safely, stop and plan a secure
-   verification or replacement. Do not change Production without approval.
+   keys. The operator confirmed configuring Production with `knabjam_app` and
+   reported successful sign-in and signed delivery; the running role was not
+   independently observed. Do not change Production without approval.
 2. **Prepare recovery before mutations.** After the Supabase upgrade, the
    operator reported backups available for Preview and the intended Production
    project. Verify retention and recovery for each project. Rehearse a
