@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { readFile } from "node:fs/promises";
 import { Pool } from "pg";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
@@ -195,6 +196,70 @@ describe.skipIf(!databaseUrl)("Postgres foundations", () => {
          AND member.rolname IN ('anon', 'authenticated', 'authenticator', 'service_role')`,
     );
     expect(unsafeMemberships.rows[0]?.count).toBe("0");
+  });
+
+  it("revokes public API table and column grants without changing runtime access", async () => {
+    const client = await pool.connect();
+    const migration = await readFile(
+      new URL("../../../supabase/migrations/20261219100000_revoke_public_api_table_grants.sql", import.meta.url),
+      "utf8",
+    );
+    try {
+      await client.query("BEGIN");
+      for (const role of ["anon", "authenticated", "service_role"]) {
+        await client.query(`DO $$ BEGIN
+          IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = '${role}') THEN
+            CREATE ROLE ${role} NOLOGIN;
+          END IF;
+        END $$`);
+        await client.query(`GRANT ALL ON ALL TABLES IN SCHEMA public TO ${role}`);
+        if (role !== "service_role") {
+          await client.query(`GRANT SELECT (id), UPDATE (name) ON public."user" TO ${role}`);
+          await client.query(`ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT ALL ON TABLES TO ${role}`);
+        }
+      }
+      await client.query('GRANT SELECT (id) ON public."user" TO PUBLIC');
+      await client.query(migration);
+      const permissions = await client.query<{
+        count: string;
+        runtimeSelect: boolean;
+        serviceSelect: boolean;
+      }>(
+        `SELECT count(*) FILTER (WHERE
+            has_any_column_privilege(r.oid, c.oid, 'SELECT') OR
+            has_any_column_privilege(r.oid, c.oid, 'INSERT') OR
+            has_any_column_privilege(r.oid, c.oid, 'UPDATE') OR
+            has_any_column_privilege(r.oid, c.oid, 'REFERENCES') OR
+            has_table_privilege(r.oid, c.oid, 'DELETE') OR
+            has_table_privilege(r.oid, c.oid, 'TRUNCATE') OR
+            has_table_privilege(r.oid, c.oid, 'TRIGGER')) AS count,
+          has_table_privilege('knabjam_runtime', 'public."user"', 'SELECT') AS "runtimeSelect",
+          has_table_privilege('service_role', 'public."user"', 'SELECT') AS "serviceSelect"
+        FROM pg_roles r CROSS JOIN pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+        WHERE r.rolname IN ('anon', 'authenticated') AND n.nspname = 'public'
+          AND c.relname = ANY($1::text[])`,
+        [[
+          "account", "audit_log", "config_versions", "feature_flags", "idempotency_records",
+          "outbox_deliveries", "outbox_events", "profiles", "rateLimit", "role_assignments",
+          "session", "user", "verification",
+        ]],
+      );
+      expect(permissions.rows).toEqual([{ count: "0", runtimeSelect: true, serviceSelect: true }]);
+
+      await client.query("CREATE TABLE public.knabjam_test_default_grants (id integer)");
+      const defaults = await client.query<{ role: string; select: boolean; truncate: boolean }>(
+        `SELECT r.rolname AS role,
+          has_table_privilege(r.oid, 'public.knabjam_test_default_grants', 'SELECT') AS "select",
+          has_table_privilege(r.oid, 'public.knabjam_test_default_grants', 'TRUNCATE') AS truncate
+        FROM pg_roles r WHERE r.rolname IN ('anon', 'authenticated') ORDER BY r.rolname`,
+      );
+      expect(defaults.rows).toEqual(["anon", "authenticated"].map((role) => ({
+        role, select: false, truncate: false,
+      })));
+    } finally {
+      await client.query("ROLLBACK");
+      client.release();
+    }
   });
 
   it("assigns distinct Realtime UUIDs without replacing account IDs", async () => {

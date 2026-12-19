@@ -57,6 +57,13 @@
       "when": 1796832000000,
       "tag": "20261209160000_runtime_login_role",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1797674400000,
+      "tag": "20261219100000_revoke_public_api_table_grants",
+      "breakpoints": true
     }
   ]
 }

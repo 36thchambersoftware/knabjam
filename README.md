@@ -125,10 +125,11 @@ browser Realtime client.
 
 #### Signing-key rotation plan
 
-This plan has not yet been rehearsed. Rotation affects the entire Supabase
-project, including any other consumers of its signing keys; inventory those
-consumers and token lifetimes first. Do not rotate or revoke a key without
-separate approval.
+Rotation was performed on the earlier standalone Preview project with the
+previous key retained. The complete plan, including revocation and rollback,
+has not been rehearsed. Rotation affects the entire Supabase project, including
+any other consumers of its signing keys; inventory those consumers and token
+lifetimes first. Do not rotate or revoke a key without separate approval.
 
 1. Prepare a new ES256 private JWK for the target environment and import it as
    a standby signing key using the Supabase instructions above. Keep both
@@ -181,7 +182,7 @@ pnpm supabase migration list --remote
 
 The last two commands target the linked hosted project; do not run them against a production database without a separate migration and backup plan. Never use a database reset to deploy migrations.
 
-An earlier test deployment used Vercel's **Production** environment with a Supabase test project. The operator reported Production email sign-in increased the intended main database's session count; the deployed database role remains independently unverified. Preview has separately exercised email and phone sign-in and signed QStash delivery. Neither deployment is production-ready. Live payments and mainnet remain disabled. See `docs/SECURITY.md` before exposing the app to real users.
+The operator reported configuring Production with the intended restricted database login and verified sign-in and signed QStash delivery. Preview separately exercised email and phone sign-in and signed QStash delivery. Neither deployment is production-ready. Live payments and mainnet remain disabled. See `docs/SECURITY.md` before exposing the app to real users.
 
 ### Production rollout checklist
 
